@@ -5,10 +5,12 @@ import com.paylink.accounts.domain.Wallet;
 import com.paylink.accounts.infrastructure.UserAccountRepository;
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.audit.application.AuditService;
+import com.paylink.accounts.domain.VerificationLevel;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
 
 @Service
 public class AccountService {
@@ -90,11 +92,39 @@ public class AccountService {
                 "{\"verificationLevel\":\"BASIC\",\"status\":\"ACTIVE\"}"
         );
     }
-    @Transactional
+   
+@Transactional
 public UserAccount verifyCustomer(
         Long customerId, Long adminId) {
 
-    throw new UnsupportedOperationException(
-            "Verification not implemented yet");
+    UserAccount customer = userRepository.findById(customerId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Customer not found"));
+
+    if (customer.isBlocked()) {
+        throw new IllegalStateException(
+                "Blocked customers cannot be verified");
+    }
+
+    if (customer.getVerificationLevel()
+            == VerificationLevel.VERIFIED) {
+        return customer;
+    }
+
+    customer.verify();
+
+    userRepository.save(customer);
+
+    auditService.recordAction(
+            adminId,
+            "VERIFY_CUSTOMER",
+            "USER",
+            customerId,
+            "Customer identity verified",
+            "{\"verificationLevel\":\"BASIC\"}",
+            "{\"verificationLevel\":\"VERIFIED\"}"
+    );
+
+    return customer;
 }
 }
