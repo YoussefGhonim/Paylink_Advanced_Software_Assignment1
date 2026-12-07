@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
+import org.mockito.ArgumentCaptor;
 
 class WalletServiceTest {
 
@@ -323,6 +324,217 @@ void shouldRejectHistoryForMissingWallet() {
     );
 
     verifyNoInteractions(ledgerRepository);
+}
+ @Test
+void shouldHoldFundsSuccessfully() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.empty());
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.AVAILABLE))
+            .thenReturn(new BigDecimal("1000.00"));
+
+    when(holdRepository.save(any(WalletHold.class)))
+            .thenAnswer(invocation ->
+                    invocation.getArgument(0));
+
+    WalletHold hold = walletService.holdFunds(
+            1L,
+            100L,
+            new BigDecimal("300.00"),
+            1L
+    );
+
+    assertEquals(1L, hold.getWalletId());
+    assertEquals(100L, hold.getPaymentId());
+
+    assertEquals(
+            new BigDecimal("300.00"),
+            hold.getAmount());
+
+    assertEquals(
+            HoldStatus.ACTIVE,
+            hold.getStatus());
+
+    ArgumentCaptor<LedgerEntry> captor =
+            ArgumentCaptor.forClass(LedgerEntry.class);
+
+    verify(ledgerRepository, times(2))
+            .save(captor.capture());
+
+    List<LedgerEntry> entries =
+            captor.getAllValues();
+
+    assertEquals(
+            BalanceBucket.AVAILABLE,
+            entries.get(0).getBucket());
+
+    assertEquals(
+            new BigDecimal("-300.00"),
+            entries.get(0).getAmount());
+
+    assertEquals(
+            BalanceBucket.HELD,
+            entries.get(1).getBucket());
+
+    assertEquals(
+            new BigDecimal("300.00"),
+            entries.get(1).getAmount());
+
+    assertEquals(
+            LedgerEntryType.HOLD,
+            entries.get(0).getEntryType());
+
+    assertEquals(
+            LedgerEntryType.HOLD,
+            entries.get(1).getEntryType());
+
+    verify(auditService).recordAction(
+            eq(1L),
+            eq("HOLD_FUNDS"),
+            eq("WALLET"),
+            eq(1L),
+            anyString(),
+            isNull(),
+            anyString()
+    );
+}
+@Test
+void shouldRejectHoldWithInsufficientFunds() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.empty());
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.AVAILABLE))
+            .thenReturn(new BigDecimal("200.00"));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.holdFunds(
+                    1L,
+                    100L,
+                    new BigDecimal("300.00"),
+                    1L)
+    );
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectHoldForBlockedCustomer() {
+
+    customer.block();
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.holdFunds(
+                    1L,
+                    100L,
+                    new BigDecimal("300.00"),
+                    1L)
+    );
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldNotCreateDuplicateHold() {
+
+    WalletHold existingHold = new WalletHold(
+            1L,
+            100L,
+            new BigDecimal("300.00")
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.of(existingHold));
+
+    WalletHold result = walletService.holdFunds(
+            1L,
+            100L,
+            new BigDecimal("300.00"),
+            1L
+    );
+
+    assertSame(existingHold, result);
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectDuplicateHoldWithDifferentAmount() {
+
+    WalletHold existingHold = new WalletHold(
+            1L,
+            100L,
+            new BigDecimal("300.00")
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.of(existingHold));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.holdFunds(
+                    1L,
+                    100L,
+                    new BigDecimal("500.00"),
+                    1L)
+    );
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectNegativeHoldAmount() {
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> walletService.holdFunds(
+                    1L,
+                    100L,
+                    new BigDecimal("-300.00"),
+                    1L)
+    );
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(holdRepository);
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
 }
 
 }

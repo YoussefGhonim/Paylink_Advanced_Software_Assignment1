@@ -17,6 +17,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
+import com.paylink.accounts.domain.WalletHold;
+import com.paylink.accounts.domain.HoldStatus;
+
 @Service
 public class WalletService {
 
@@ -170,6 +173,104 @@ public List<LedgerEntry> getTransactionHistory(
     return ledgerRepository
             .findByWalletIdOrderByCreatedAtDescIdDesc(
                     walletId);
+}
+
+@Transactional
+public WalletHold holdFunds(
+        Long walletId,
+        Long paymentId,
+        BigDecimal amount,
+        Long actorId) {
+
+    amount = validateAmount(amount);
+
+    if (paymentId == null) {
+        throw new IllegalArgumentException(
+                "Payment ID is required");
+    }
+
+    Wallet wallet = getLockedWallet(walletId);
+
+    var existingHold =
+            holdRepository.findByPaymentId(paymentId);
+
+    if (existingHold.isPresent()) {
+
+        WalletHold hold = existingHold.get();
+
+        if (!hold.getWalletId().equals(walletId)
+                || hold.getAmount().compareTo(amount) != 0) {
+
+            throw new IllegalStateException(
+                    "Payment already has a different hold");
+        }
+
+        if (hold.getStatus() != HoldStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "Payment hold is already closed");
+        }
+
+        return hold;
+    }
+
+    validateWalletStatus(wallet);
+
+    BigDecimal availableBalance =
+            ledgerRepository.calculateBalance(
+                    walletId,
+                    BalanceBucket.AVAILABLE);
+
+    if (availableBalance.compareTo(amount) < 0) {
+        throw new IllegalStateException(
+                "Insufficient available balance");
+    }
+
+    WalletHold hold = new WalletHold(
+            walletId,
+            paymentId,
+            amount
+    );
+
+    hold = holdRepository.save(hold);
+
+    LedgerEntry availableEntry = new LedgerEntry(
+            walletId,
+            paymentId,
+            hold.getId(),
+            LedgerEntryType.HOLD,
+            BalanceBucket.AVAILABLE,
+            amount.negate(),
+            "Reserve payment funds",
+            actorId
+    );
+
+    LedgerEntry heldEntry = new LedgerEntry(
+            walletId,
+            paymentId,
+            hold.getId(),
+            LedgerEntryType.HOLD,
+            BalanceBucket.HELD,
+            amount,
+            "Reserve payment funds",
+            actorId
+    );
+
+    ledgerRepository.save(availableEntry);
+    ledgerRepository.save(heldEntry);
+
+    auditService.recordAction(
+            actorId,
+            "HOLD_FUNDS",
+            "WALLET",
+            walletId,
+            "Reserve payment funds",
+            null,
+            "{\"paymentId\":" + paymentId
+                    + ",\"amount\":" + amount.toPlainString()
+                    + ",\"status\":\"ACTIVE\"}"
+    );
+
+    return hold;
 }
 
 }
