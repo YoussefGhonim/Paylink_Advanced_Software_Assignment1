@@ -12,6 +12,7 @@ import com.paylink.accounts.domain.Role;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import java.nio.charset.StandardCharsets;
 
 
 
@@ -44,8 +45,13 @@ public class AccountService {
 
         validateUniqueCustomer(phone, nationalId);
 
-        String passwordHash = passwordEncoder.encode(password);
+        validateUniqueCustomer(phone, nationalId);
 
+validatePassword(password);
+
+  String passwordHash = passwordEncoder.encode(password);
+
+    
         UserAccount customer = new UserAccount(
                 fullName,
                 phone,
@@ -60,22 +66,22 @@ public class AccountService {
         auditRegistration(customer);
 
         return customer;
+        
     }
 
     private void validateUniqueCustomer(
-            String phone, String nationalId) {
+        String phone, String nationalId) {
 
-        if (userRepository.existsByPhone(phone)) {
-            throw new IllegalArgumentException(
-                    "Phone number already registered");
-        }
-
-        if (userRepository.existsByNationalId(nationalId)) {
-            throw new IllegalArgumentException(
-                    "National ID already registered");
-        }
+    if (userRepository.existsByPhone(phone)) {
+        throw new DuplicateAccountException(
+                "Phone number already registered");
     }
 
+    if (userRepository.existsByNationalId(nationalId)) {
+        throw new DuplicateAccountException(
+                "National ID already registered");
+    }
+}
     private void createWallet(UserAccount customer) {
 
         Wallet wallet = new Wallet(customer);
@@ -271,5 +277,20 @@ private String accountStatusJson(UserAccount customer) {
             + "\",\"blockedUntil\":"
             + blockedUntil + "}";
 }
+private void validatePassword(String password) {
 
+    if (password == null
+            || password.isBlank()
+            || password.length() < 8) {
+
+        throw new IllegalArgumentException(
+                "Password must contain at least 8 characters");
+    }
+
+    if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+
+        throw new IllegalArgumentException(
+                "Password exceeds the supported length");
+    }
+}
 }
