@@ -37,15 +37,7 @@ public class AccountService {
             String nationalId,
             String password) {
 
-        if (userRepository.existsByPhone(phone)) {
-            throw new IllegalArgumentException(
-                    "Phone number already registered");
-        }
-
-        if (userRepository.existsByNationalId(nationalId)) {
-            throw new IllegalArgumentException(
-                    "National ID already registered");
-        }
+        validateUniqueCustomer(phone, nationalId);
 
         String passwordHash = passwordEncoder.encode(password);
 
@@ -58,9 +50,35 @@ public class AccountService {
 
         customer = userRepository.save(customer);
 
+        createWallet(customer);
+
+        auditRegistration(customer);
+
+        return customer;
+    }
+
+    private void validateUniqueCustomer(
+            String phone, String nationalId) {
+
+        if (userRepository.existsByPhone(phone)) {
+            throw new IllegalArgumentException(
+                    "Phone number already registered");
+        }
+
+        if (userRepository.existsByNationalId(nationalId)) {
+            throw new IllegalArgumentException(
+                    "National ID already registered");
+        }
+    }
+
+    private void createWallet(UserAccount customer) {
+
         Wallet wallet = new Wallet(customer);
 
         walletRepository.save(wallet);
+    }
+
+    private void auditRegistration(UserAccount customer) {
 
         auditService.recordAction(
                 customer.getId(),
@@ -71,7 +89,5 @@ public class AccountService {
                 null,
                 "{\"verificationLevel\":\"BASIC\",\"status\":\"ACTIVE\"}"
         );
-
-        return customer;
     }
 }
