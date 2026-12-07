@@ -43,6 +43,35 @@ public class WalletService {
             Long actorId,
             String reason) {
 
+        amount = validateAmount(amount);
+
+        validateReason(reason);
+
+        Wallet wallet = getLockedWallet(walletId);
+
+        validateWalletStatus(wallet);
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                null,
+                null,
+                LedgerEntryType.TOP_UP,
+                BalanceBucket.AVAILABLE,
+                amount,
+                reason,
+                actorId
+        );
+
+        entry = ledgerRepository.save(entry);
+
+        recordTopUpAudit(
+                walletId, amount, actorId, reason);
+
+        return entry;
+    }
+
+    private BigDecimal validateAmount(BigDecimal amount) {
+
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException(
                     "Top-up amount must be positive");
@@ -61,33 +90,38 @@ public class WalletService {
                     "Amount exceeds supported monetary range");
         }
 
+        return amount;
+    }
+
+    private void validateReason(String reason) {
+
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException(
                     "Top-up reason is required");
         }
+    }
 
-        Wallet wallet = walletRepository
+    private Wallet getLockedWallet(Long walletId) {
+
+        return walletRepository
                 .findByIdForUpdate(walletId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Wallet not found"));
+    }
+
+    private void validateWalletStatus(Wallet wallet) {
 
         if (wallet.getUser().isBlocked()) {
             throw new IllegalStateException(
                     "Blocked customers cannot top up");
         }
+    }
 
-        LedgerEntry entry = new LedgerEntry(
-                walletId,
-                null,
-                null,
-                LedgerEntryType.TOP_UP,
-                BalanceBucket.AVAILABLE,
-                amount,
-                reason,
-                actorId
-        );
-
-        entry = ledgerRepository.save(entry);
+    private void recordTopUpAudit(
+            Long walletId,
+            BigDecimal amount,
+            Long actorId,
+            String reason) {
 
         auditService.recordAction(
                 actorId,
@@ -99,7 +133,5 @@ public class WalletService {
                 "{\"amount\":" + amount.toPlainString()
                         + ",\"bucket\":\"AVAILABLE\"}"
         );
-
-        return entry;
     }
 }
