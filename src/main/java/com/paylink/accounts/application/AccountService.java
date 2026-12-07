@@ -97,9 +97,7 @@ public class AccountService {
 public UserAccount verifyCustomer(
         Long customerId, Long adminId) {
 
-    UserAccount customer = userRepository.findById(customerId)
-            .orElseThrow(() -> new IllegalArgumentException(
-                    "Customer not found"));
+    UserAccount customer = findCustomer(customerId);
 
     if (customer.isBlocked()) {
         throw new IllegalStateException(
@@ -115,6 +113,21 @@ public UserAccount verifyCustomer(
 
     userRepository.save(customer);
 
+    auditVerification(customerId, adminId);
+
+    return customer;
+}
+
+private UserAccount findCustomer(Long customerId) {
+
+    return userRepository.findById(customerId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Customer not found"));
+}
+
+private void auditVerification(
+        Long customerId, Long adminId) {
+
     auditService.recordAction(
             adminId,
             "VERIFY_CUSTOMER",
@@ -124,7 +137,5 @@ public UserAccount verifyCustomer(
             "{\"verificationLevel\":\"BASIC\"}",
             "{\"verificationLevel\":\"VERIFIED\"}"
     );
-
-    return customer;
 }
 }
