@@ -34,7 +34,8 @@ public class FundingService {
     public LedgerEntry cardTopUp(
             Long customerId,
             BigDecimal amount,
-            boolean paymentApproved) {
+            boolean paymentApproved,
+            String fundingReference) {
 
         if (!paymentApproved) {
             throw new IllegalStateException(
@@ -47,7 +48,8 @@ public class FundingService {
                 wallet.getId(),
                 amount,
                 customerId,
-                "Simulated card top-up"
+                "Simulated card top-up",
+                fundingReference
         );
     }
 
@@ -55,7 +57,8 @@ public class FundingService {
     public LedgerEntry agentCashTopUp(
             Long customerId,
             Long agentId,
-            BigDecimal amount) {
+            BigDecimal amount,
+            String fundingReference) {
 
         validateAgent(agentId);
 
@@ -65,7 +68,8 @@ public class FundingService {
                 wallet.getId(),
                 amount,
                 agentId,
-                "Agent cash top-up"
+                "Agent cash top-up",
+                fundingReference
         );
     }
 

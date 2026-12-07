@@ -19,6 +19,9 @@ import java.util.List;
 
 import com.paylink.accounts.domain.WalletHold;
 import com.paylink.accounts.domain.HoldStatus;
+import java.util.Objects;
+
+
 
 @Service
 public class WalletService {
@@ -426,6 +429,71 @@ private void validateHeldBalance(
         throw new IllegalStateException(
                 "Insufficient held balance");
     }
+}
+@Transactional
+public LedgerEntry topUp(
+        Long walletId,
+        BigDecimal amount,
+        Long actorId,
+        String reason,
+        String fundingReference) {
+
+    amount = validateAmount(amount);
+
+    validateReason(reason);
+
+    if (fundingReference == null
+            || fundingReference.isBlank()
+            || fundingReference.length() > 100) {
+
+        throw new IllegalArgumentException(
+                "Invalid funding reference");
+    }
+
+    Wallet wallet = getLockedWallet(walletId);
+
+    var existingEntry =
+            ledgerRepository.findByFundingReference(
+                    fundingReference);
+
+    if (existingEntry.isPresent()) {
+
+        LedgerEntry entry = existingEntry.get();
+
+        if (!Objects.equals(entry.getWalletId(), walletId)
+                || entry.getAmount().compareTo(amount) != 0
+                || !Objects.equals(entry.getCreatedBy(), actorId)
+                || !Objects.equals(entry.getReason(), reason)
+                || entry.getEntryType() != LedgerEntryType.TOP_UP
+                || entry.getBucket() != BalanceBucket.AVAILABLE) {
+
+            throw new IllegalStateException(
+                    "Funding reference already used");
+        }
+
+        return entry;
+    }
+
+    validateWalletStatus(wallet);
+
+    LedgerEntry entry = new LedgerEntry(
+            walletId,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            amount,
+            reason,
+            actorId,
+            fundingReference
+    );
+
+    entry = ledgerRepository.save(entry);
+
+    recordTopUpAudit(
+            walletId, amount, actorId, reason);
+
+    return entry;
 }
 
 }

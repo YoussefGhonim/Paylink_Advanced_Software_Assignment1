@@ -814,5 +814,217 @@ void shouldRejectCaptureWithInsufficientHeldBalance() {
 
     verifyNoInteractions(auditService);
 }
+@Test
+void shouldTopUpWithFundingReference() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.empty());
+
+    when(ledgerRepository.save(any(LedgerEntry.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+    LedgerEntry result = walletService.topUp(
+            1L,
+            new BigDecimal("500.00"),
+            1L,
+            "Simulated card top-up",
+            "CARD-001"
+    );
+
+    assertEquals(
+            "CARD-001",
+            result.getFundingReference());
+
+    assertEquals(
+            new BigDecimal("500.00"),
+            result.getAmount());
+
+    assertEquals(
+            LedgerEntryType.TOP_UP,
+            result.getEntryType());
+
+    verify(ledgerRepository).save(any(LedgerEntry.class));
+
+    verify(auditService).recordAction(
+            eq(1L),
+            eq("WALLET_TOP_UP"),
+            eq("WALLET"),
+            eq(1L),
+            eq("Simulated card top-up"),
+            isNull(),
+            anyString()
+    );
+}
+@Test
+void shouldNotCreditDuplicateFundingReference() {
+
+    LedgerEntry existingEntry = new LedgerEntry(
+            1L,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            new BigDecimal("500.00"),
+            "Simulated card top-up",
+            1L,
+            "CARD-001"
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.of(existingEntry));
+
+    LedgerEntry result = walletService.topUp(
+            1L,
+            new BigDecimal("500.00"),
+            1L,
+            "Simulated card top-up",
+            "CARD-001"
+    );
+
+    assertSame(existingEntry, result);
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectFundingReferenceWithDifferentAmount() {
+
+    LedgerEntry existingEntry = new LedgerEntry(
+            1L,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            new BigDecimal("500.00"),
+            "Simulated card top-up",
+            1L,
+            "CARD-001"
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.of(existingEntry));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("800.00"),
+                    1L,
+                    "Simulated card top-up",
+                    "CARD-001")
+    );
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectFundingReferenceForDifferentWallet() {
+
+    LedgerEntry existingEntry = new LedgerEntry(
+            2L,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            new BigDecimal("500.00"),
+            "Simulated card top-up",
+            1L,
+            "CARD-001"
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.of(existingEntry));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Simulated card top-up",
+                    "CARD-001")
+    );
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectMissingFundingReference() {
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Simulated card top-up",
+                    null)
+    );
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectEmptyFundingReference() {
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Simulated card top-up",
+                    "")
+    );
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectReferencedTopUpForBlockedCustomer() {
+
+    customer.block();
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Simulated card top-up",
+                    "CARD-001")
+    );
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
 
 }

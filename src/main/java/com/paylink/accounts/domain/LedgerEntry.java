@@ -41,6 +41,37 @@ public class LedgerEntry {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "funding_reference", length = 100)
+private String fundingReference;
+
+public LedgerEntry(
+        Long walletId,
+        Long paymentId,
+        Long holdId,
+        LedgerEntryType entryType,
+        BalanceBucket bucket,
+        BigDecimal amount,
+        String reason,
+        Long createdBy,
+        String fundingReference) {
+
+    this(
+            walletId,
+            paymentId,
+            holdId,
+            entryType,
+            bucket,
+            amount,
+            reason,
+            createdBy
+    );
+
+    this.fundingReference = fundingReference;
+}
+public String getFundingReference() {
+    return fundingReference;
+}
+
     protected LedgerEntry() {
     }
 
@@ -110,4 +141,5 @@ public class LedgerEntry {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+    
 }

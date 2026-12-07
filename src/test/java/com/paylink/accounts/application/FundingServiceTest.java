@@ -67,20 +67,27 @@ class FundingServiceTest {
                 BalanceBucket.AVAILABLE,
                 amount,
                 "Simulated card top-up",
-                1L
+                1L,
+                "CARD-001"
         );
 
         when(walletService.topUp(
-                10L, amount, 1L, "Simulated card top-up"))
+                10L, amount, 1L,
+                "Simulated card top-up", "CARD-001"))
                 .thenReturn(entry);
 
         LedgerEntry result = fundingService.cardTopUp(
-                1L, amount, true);
+                1L, amount, true, "CARD-001");
 
         assertSame(entry, result);
 
+        assertEquals(
+                "CARD-001",
+                result.getFundingReference());
+
         verify(walletService).topUp(
-                10L, amount, 1L, "Simulated card top-up");
+                10L, amount, 1L,
+                "Simulated card top-up", "CARD-001");
     }
 
     @Test
@@ -91,7 +98,8 @@ class FundingServiceTest {
                 () -> fundingService.cardTopUp(
                         1L,
                         new BigDecimal("500.00"),
-                        false)
+                        false,
+                        "CARD-002")
         );
 
         verifyNoInteractions(walletRepository);
@@ -122,21 +130,28 @@ class FundingServiceTest {
                 BalanceBucket.AVAILABLE,
                 amount,
                 "Agent cash top-up",
-                2L
+                2L,
+                "CASH-001"
         );
 
         when(walletService.topUp(
-                10L, amount, 2L, "Agent cash top-up"))
+                10L, amount, 2L,
+                "Agent cash top-up", "CASH-001"))
                 .thenReturn(entry);
 
         LedgerEntry result =
                 fundingService.agentCashTopUp(
-                        1L, 2L, amount);
+                        1L, 2L, amount, "CASH-001");
 
         assertSame(entry, result);
 
+        assertEquals(
+                "CASH-001",
+                result.getFundingReference());
+
         verify(walletService).topUp(
-                10L, amount, 2L, "Agent cash top-up");
+                10L, amount, 2L,
+                "Agent cash top-up", "CASH-001");
     }
 
     @Test
@@ -152,7 +167,8 @@ class FundingServiceTest {
                 () -> fundingService.agentCashTopUp(
                         1L,
                         2L,
-                        new BigDecimal("300.00"))
+                        new BigDecimal("300.00"),
+                        "CASH-002")
         );
 
         verifyNoInteractions(walletRepository);
@@ -173,7 +189,8 @@ class FundingServiceTest {
                 () -> fundingService.agentCashTopUp(
                         1L,
                         2L,
-                        new BigDecimal("300.00"))
+                        new BigDecimal("300.00"),
+                        "CASH-003")
         );
 
         verifyNoInteractions(walletRepository);
@@ -191,7 +208,8 @@ class FundingServiceTest {
                 () -> fundingService.cardTopUp(
                         99L,
                         new BigDecimal("500.00"),
-                        true)
+                        true,
+                        "CARD-003")
         );
 
         verifyNoInteractions(walletService);
