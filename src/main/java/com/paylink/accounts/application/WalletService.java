@@ -1,6 +1,10 @@
 package com.paylink.accounts.application;
 
 import com.paylink.accounts.domain.LedgerEntry;
+import com.paylink.accounts.domain.LedgerEntryType;
+import com.paylink.accounts.domain.BalanceBucket;
+import com.paylink.accounts.domain.Wallet;
+
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.accounts.infrastructure.LedgerEntryRepository;
 import com.paylink.accounts.infrastructure.WalletHoldRepository;
@@ -10,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Service
 public class WalletService {
@@ -38,7 +43,63 @@ public class WalletService {
             Long actorId,
             String reason) {
 
-        throw new UnsupportedOperationException(
-                "Wallet top-up not implemented yet");
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Top-up amount must be positive");
+        }
+
+        try {
+            amount = amount.setScale(
+                    2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException(
+                    "Amount must have at most two decimal places");
+        }
+
+        if (amount.precision() > 19) {
+            throw new IllegalArgumentException(
+                    "Amount exceeds supported monetary range");
+        }
+
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Top-up reason is required");
+        }
+
+        Wallet wallet = walletRepository
+                .findByIdForUpdate(walletId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Wallet not found"));
+
+        if (wallet.getUser().isBlocked()) {
+            throw new IllegalStateException(
+                    "Blocked customers cannot top up");
+        }
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                null,
+                null,
+                LedgerEntryType.TOP_UP,
+                BalanceBucket.AVAILABLE,
+                amount,
+                reason,
+                actorId
+        );
+
+        entry = ledgerRepository.save(entry);
+
+        auditService.recordAction(
+                actorId,
+                "WALLET_TOP_UP",
+                "WALLET",
+                walletId,
+                reason,
+                null,
+                "{\"amount\":" + amount.toPlainString()
+                        + ",\"bucket\":\"AVAILABLE\"}"
+        );
+
+        return entry;
     }
 }
