@@ -1,10 +1,13 @@
 package com.paylink.accounts.application;
 
 import com.paylink.accounts.domain.UserAccount;
+import com.paylink.accounts.domain.Wallet;
 import com.paylink.accounts.infrastructure.UserAccountRepository;
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.audit.application.AuditService;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @Service
@@ -27,13 +30,48 @@ public class AccountService {
         this.auditService = auditService;
     }
 
+    @Transactional
     public UserAccount registerCustomer(
             String fullName,
             String phone,
             String nationalId,
             String password) {
 
-        throw new UnsupportedOperationException(
-                "Registration not implemented yet");
+        if (userRepository.existsByPhone(phone)) {
+            throw new IllegalArgumentException(
+                    "Phone number already registered");
+        }
+
+        if (userRepository.existsByNationalId(nationalId)) {
+            throw new IllegalArgumentException(
+                    "National ID already registered");
+        }
+
+        String passwordHash = passwordEncoder.encode(password);
+
+        UserAccount customer = new UserAccount(
+                fullName,
+                phone,
+                nationalId,
+                passwordHash
+        );
+
+        customer = userRepository.save(customer);
+
+        Wallet wallet = new Wallet(customer);
+
+        walletRepository.save(wallet);
+
+        auditService.recordAction(
+                customer.getId(),
+                "REGISTER_CUSTOMER",
+                "USER",
+                customer.getId(),
+                "New customer registration",
+                null,
+                "{\"verificationLevel\":\"BASIC\",\"status\":\"ACTIVE\"}"
+        );
+
+        return customer;
     }
 }
