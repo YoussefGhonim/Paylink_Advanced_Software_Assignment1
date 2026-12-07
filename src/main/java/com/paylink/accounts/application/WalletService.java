@@ -272,5 +272,160 @@ public WalletHold holdFunds(
 
     return hold;
 }
+@Transactional
+public WalletHold captureFunds(
+        Long walletId,
+        Long paymentId,
+        Long actorId) {
+
+    getLockedWallet(walletId);
+
+    WalletHold hold = findPaymentHold(
+            walletId, paymentId);
+
+    if (hold.getStatus() == HoldStatus.CAPTURED) {
+        return hold;
+    }
+
+    if (hold.getStatus() != HoldStatus.ACTIVE) {
+        throw new IllegalStateException(
+                "Only active holds can be captured");
+    }
+
+    validateHeldBalance(walletId, hold.getAmount());
+
+    hold.capture();
+
+    holdRepository.save(hold);
+
+    LedgerEntry entry = new LedgerEntry(
+            walletId,
+            paymentId,
+            hold.getId(),
+            LedgerEntryType.CAPTURE,
+            BalanceBucket.HELD,
+            hold.getAmount().negate(),
+            "Capture payment funds",
+            actorId
+    );
+
+    ledgerRepository.save(entry);
+
+    auditService.recordAction(
+            actorId,
+            "CAPTURE_FUNDS",
+            "WALLET",
+            walletId,
+            "Capture payment funds",
+            "{\"status\":\"ACTIVE\"}",
+            "{\"paymentId\":" + paymentId
+                    + ",\"amount\":"
+                    + hold.getAmount().toPlainString()
+                    + ",\"status\":\"CAPTURED\"}"
+    );
+
+    return hold;
+}
+@Transactional
+public WalletHold releaseFunds(
+        Long walletId,
+        Long paymentId,
+        Long actorId) {
+
+    getLockedWallet(walletId);
+
+    WalletHold hold = findPaymentHold(
+            walletId, paymentId);
+
+    if (hold.getStatus() == HoldStatus.RELEASED) {
+        return hold;
+    }
+
+    if (hold.getStatus() != HoldStatus.ACTIVE) {
+        throw new IllegalStateException(
+                "Only active holds can be released");
+    }
+
+    validateHeldBalance(walletId, hold.getAmount());
+
+    hold.release();
+
+    holdRepository.save(hold);
+
+    LedgerEntry heldEntry = new LedgerEntry(
+            walletId,
+            paymentId,
+            hold.getId(),
+            LedgerEntryType.RELEASE,
+            BalanceBucket.HELD,
+            hold.getAmount().negate(),
+            "Release payment funds",
+            actorId
+    );
+
+    LedgerEntry availableEntry = new LedgerEntry(
+            walletId,
+            paymentId,
+            hold.getId(),
+            LedgerEntryType.RELEASE,
+            BalanceBucket.AVAILABLE,
+            hold.getAmount(),
+            "Release payment funds",
+            actorId
+    );
+
+    ledgerRepository.save(heldEntry);
+    ledgerRepository.save(availableEntry);
+
+    auditService.recordAction(
+            actorId,
+            "RELEASE_FUNDS",
+            "WALLET",
+            walletId,
+            "Release payment funds",
+            "{\"status\":\"ACTIVE\"}",
+            "{\"paymentId\":" + paymentId
+                    + ",\"amount\":"
+                    + hold.getAmount().toPlainString()
+                    + ",\"status\":\"RELEASED\"}"
+    );
+
+    return hold;
+}
+private WalletHold findPaymentHold(
+        Long walletId,
+        Long paymentId) {
+
+    if (paymentId == null) {
+        throw new IllegalArgumentException(
+                "Payment ID is required");
+    }
+
+    WalletHold hold = holdRepository
+            .findByPaymentId(paymentId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Payment hold not found"));
+
+    if (!hold.getWalletId().equals(walletId)) {
+        throw new IllegalStateException(
+                "Hold does not belong to this wallet");
+    }
+
+    return hold;
+}
+private void validateHeldBalance(
+        Long walletId,
+        BigDecimal amount) {
+
+    BigDecimal heldBalance =
+            ledgerRepository.calculateBalance(
+                    walletId,
+                    BalanceBucket.HELD);
+
+    if (heldBalance.compareTo(amount) < 0) {
+        throw new IllegalStateException(
+                "Insufficient held balance");
+    }
+}
 
 }
