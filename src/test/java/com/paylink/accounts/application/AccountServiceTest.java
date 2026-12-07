@@ -213,4 +213,173 @@ void shouldRejectVerificationOfBlockedCustomer() {
 
     verifyNoInteractions(auditService);
 }
+@Test
+void shouldBlockCustomerSuccessfully() {
+
+    UserAccount support = mock(UserAccount.class);
+
+    when(support.getRole()).thenReturn(Role.SUPPORT);
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    Wallet wallet = mock(Wallet.class);
+
+    when(wallet.getId()).thenReturn(10L);
+    when(wallet.getUser()).thenReturn(customer);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(support));
+
+    when(walletRepository.findByUserId(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(walletRepository.findByIdForUpdate(10L))
+            .thenReturn(Optional.of(wallet));
+
+    UserAccount result = accountService.blockCustomer(
+            1L, 2L, "Suspicious activity");
+
+    assertEquals(
+            AccountStatus.BLOCKED,
+            result.getStatus());
+
+    assertTrue(result.isBlocked());
+
+    verify(userRepository).save(customer);
+
+    verify(auditService).recordAction(
+            eq(2L),
+            eq("BLOCK_CUSTOMER"),
+            eq("USER"),
+            eq(1L),
+            eq("Suspicious activity"),
+            anyString(),
+            anyString()
+    );
+}
+@Test
+void shouldUnblockCustomerSuccessfully() {
+
+    UserAccount support = mock(UserAccount.class);
+
+    when(support.getRole()).thenReturn(Role.SUPPORT);
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    customer.block();
+
+    Wallet wallet = mock(Wallet.class);
+
+    when(wallet.getId()).thenReturn(10L);
+    when(wallet.getUser()).thenReturn(customer);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(support));
+
+    when(walletRepository.findByUserId(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(walletRepository.findByIdForUpdate(10L))
+            .thenReturn(Optional.of(wallet));
+
+    UserAccount result = accountService.unblockCustomer(
+            1L, 2L, "Investigation completed");
+
+    assertEquals(
+            AccountStatus.ACTIVE,
+            result.getStatus());
+
+    assertFalse(result.isBlocked());
+
+    verify(userRepository).save(customer);
+
+    verify(auditService).recordAction(
+            eq(2L),
+            eq("UNBLOCK_CUSTOMER"),
+            eq("USER"),
+            eq(1L),
+            eq("Investigation completed"),
+            anyString(),
+            anyString()
+    );
+}
+@Test
+void shouldRejectUnauthorizedBlocking() {
+
+    UserAccount actor = mock(UserAccount.class);
+
+    when(actor.getRole()).thenReturn(Role.CUSTOMER);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(actor));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> accountService.blockCustomer(
+                    1L, 2L, "Suspicious activity")
+    );
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectBlockingWithoutReason() {
+
+    UserAccount support = mock(UserAccount.class);
+
+    when(support.getRole()).thenReturn(Role.SUPPORT);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(support));
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.blockCustomer(
+                    1L, 2L, "")
+    );
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRejectBlockingMissingCustomer() {
+
+    UserAccount support = mock(UserAccount.class);
+
+    when(support.getRole()).thenReturn(Role.SUPPORT);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(support));
+
+    when(walletRepository.findByUserId(99L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.blockCustomer(
+                    99L, 2L, "Suspicious activity")
+    );
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
+
 }

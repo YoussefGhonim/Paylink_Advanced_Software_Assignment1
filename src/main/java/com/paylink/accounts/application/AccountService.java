@@ -6,10 +6,13 @@ import com.paylink.accounts.infrastructure.UserAccountRepository;
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.audit.application.AuditService;
 import com.paylink.accounts.domain.VerificationLevel;
+import com.paylink.accounts.domain.AccountStatus;
+import com.paylink.accounts.domain.Role;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
 
 
 @Service
@@ -138,4 +141,135 @@ private void auditVerification(
             "{\"verificationLevel\":\"VERIFIED\"}"
     );
 }
+@Transactional
+public UserAccount blockCustomer(
+        Long customerId,
+        Long supportId,
+        String reason) {
+
+    validateSupportActor(supportId);
+
+    validateActionReason(reason);
+
+    UserAccount customer =
+            findCustomerForStatusChange(customerId);
+
+    if (customer.getStatus() == AccountStatus.BLOCKED
+            && customer.getBlockedUntil() == null) {
+
+        return customer;
+    }
+
+    String oldValue = accountStatusJson(customer);
+
+    customer.block();
+
+    userRepository.save(customer);
+
+    auditService.recordAction(
+            supportId,
+            "BLOCK_CUSTOMER",
+            "USER",
+            customerId,
+            reason,
+            oldValue,
+            accountStatusJson(customer)
+    );
+
+    return customer;
+}
+@Transactional
+public UserAccount unblockCustomer(
+        Long customerId,
+        Long supportId,
+        String reason) {
+
+    validateSupportActor(supportId);
+
+    validateActionReason(reason);
+
+    UserAccount customer =
+            findCustomerForStatusChange(customerId);
+
+    if (customer.getStatus() == AccountStatus.ACTIVE) {
+        return customer;
+    }
+
+    String oldValue = accountStatusJson(customer);
+
+    customer.unblock();
+
+    userRepository.save(customer);
+
+    auditService.recordAction(
+            supportId,
+            "UNBLOCK_CUSTOMER",
+            "USER",
+            customerId,
+            reason,
+            oldValue,
+            accountStatusJson(customer)
+    );
+
+    return customer;
+}
+private void validateSupportActor(Long supportId) {
+
+    UserAccount support = userRepository
+            .findById(supportId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Support employee not found"));
+
+    if (support.getRole() != Role.SUPPORT) {
+        throw new IllegalStateException(
+                "Only support employees can perform this action");
+    }
+
+    if (support.isBlocked()) {
+        throw new IllegalStateException(
+                "Blocked employees cannot perform this action");
+    }
+}
+private UserAccount findCustomerForStatusChange(
+        Long customerId) {
+
+    Wallet wallet = walletRepository
+            .findByUserId(customerId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Customer wallet not found"));
+
+    Wallet lockedWallet = walletRepository
+            .findByIdForUpdate(wallet.getId())
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "Wallet not found"));
+
+    UserAccount customer = lockedWallet.getUser();
+
+    if (customer.getRole() != Role.CUSTOMER) {
+        throw new IllegalArgumentException(
+                "Account is not a customer account");
+    }
+
+    return customer;
+}
+private void validateActionReason(String reason) {
+
+    if (reason == null || reason.isBlank()) {
+        throw new IllegalArgumentException(
+                "Action reason is required");
+    }
+}
+private String accountStatusJson(UserAccount customer) {
+
+    String blockedUntil =
+            customer.getBlockedUntil() == null
+                    ? "null"
+                    : "\"" + customer.getBlockedUntil() + "\"";
+
+    return "{\"status\":\""
+            + customer.getStatus().name()
+            + "\",\"blockedUntil\":"
+            + blockedUntil + "}";
+}
+
 }
