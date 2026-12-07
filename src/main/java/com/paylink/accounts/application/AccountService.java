@@ -90,4 +90,11 @@ public class AccountService {
                 "{\"verificationLevel\":\"BASIC\",\"status\":\"ACTIVE\"}"
         );
     }
+    @Transactional
+public UserAccount verifyCustomer(
+        Long customerId, Long adminId) {
+
+    throw new UnsupportedOperationException(
+            "Verification not implemented yet");
+}
 }

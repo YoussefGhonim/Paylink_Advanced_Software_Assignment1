@@ -10,7 +10,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+
+import java.util.Optional;
 
 class AccountServiceTest {
 
@@ -106,4 +111,106 @@ class AccountServiceTest {
 
         verifyNoInteractions(walletRepository);
     }
+    @Test
+void shouldVerifyBasicCustomer() {
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    when(userRepository.findById(1L))
+            .thenReturn(Optional.of(customer));
+
+    UserAccount result =
+            accountService.verifyCustomer(1L, 2L);
+
+    assertEquals(
+            VerificationLevel.VERIFIED,
+            result.getVerificationLevel());
+
+    verify(userRepository).save(customer);
+
+    verify(auditService).recordAction(
+            eq(2L),
+            eq("VERIFY_CUSTOMER"),
+            eq("USER"),
+            eq(1L),
+            anyString(),
+            anyString(),
+            anyString()
+    );
+}
+
+@Test
+void shouldRejectVerificationOfMissingCustomer() {
+
+    when(userRepository.findById(99L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.verifyCustomer(99L, 2L)
+    );
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldNotVerifyCustomerTwice() {
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    customer.verify();
+
+    when(userRepository.findById(1L))
+            .thenReturn(Optional.of(customer));
+
+    UserAccount result =
+            accountService.verifyCustomer(1L, 2L);
+
+    assertEquals(
+            VerificationLevel.VERIFIED,
+            result.getVerificationLevel());
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectVerificationOfBlockedCustomer() {
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    customer.block();
+
+    when(userRepository.findById(1L))
+            .thenReturn(Optional.of(customer));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> accountService.verifyCustomer(1L, 2L)
+    );
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
 }
