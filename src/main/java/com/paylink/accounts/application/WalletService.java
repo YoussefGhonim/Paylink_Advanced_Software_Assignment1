@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 
 @Service
 public class WalletService {
@@ -134,4 +135,41 @@ public class WalletService {
                         + ",\"bucket\":\"AVAILABLE\"}"
         );
     }
+    @Transactional
+public WalletBalance getBalance(Long walletId) {
+
+    Wallet wallet = getLockedWallet(walletId);
+
+    BigDecimal availableBalance =
+            ledgerRepository.calculateBalance(
+                    walletId,
+                    BalanceBucket.AVAILABLE);
+
+    BigDecimal heldBalance =
+            ledgerRepository.calculateBalance(
+                    walletId,
+                    BalanceBucket.HELD);
+
+    return new WalletBalance(
+            walletId,
+            wallet.getCurrency(),
+            availableBalance,
+            heldBalance
+    );
+}
+
+@Transactional(readOnly = true)
+public List<LedgerEntry> getTransactionHistory(
+        Long walletId) {
+
+    if (!walletRepository.existsById(walletId)) {
+        throw new IllegalArgumentException(
+                "Wallet not found");
+    }
+
+    return ledgerRepository
+            .findByWalletIdOrderByCreatedAtDescIdDesc(
+                    walletId);
+}
+
 }

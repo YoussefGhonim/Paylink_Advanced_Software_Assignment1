@@ -11,8 +11,13 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 class WalletServiceTest {
@@ -192,4 +197,132 @@ class WalletServiceTest {
         verifyNoInteractions(ledgerRepository);
         verifyNoInteractions(auditService);
     }
+    @Test
+void shouldCalculateWalletBalance() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.AVAILABLE))
+            .thenReturn(new BigDecimal("700.00"));
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.HELD))
+            .thenReturn(new BigDecimal("300.00"));
+
+    WalletBalance balance =
+            walletService.getBalance(1L);
+
+    assertEquals(1L, balance.walletId());
+
+    assertEquals("EGP", balance.currency());
+
+    assertEquals(
+            new BigDecimal("700.00"),
+            balance.availableBalance());
+
+    assertEquals(
+            new BigDecimal("300.00"),
+            balance.heldBalance());
+
+    assertEquals(
+            new BigDecimal("1000.00"),
+            balance.totalBalance());
+
+    verify(walletRepository).findByIdForUpdate(1L);
+}
+
+@Test
+void shouldReturnZeroBalanceForNewWallet() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.AVAILABLE))
+            .thenReturn(BigDecimal.ZERO);
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.HELD))
+            .thenReturn(BigDecimal.ZERO);
+
+    WalletBalance balance =
+            walletService.getBalance(1L);
+
+    assertEquals(
+            BigDecimal.ZERO,
+            balance.availableBalance());
+
+    assertEquals(
+            BigDecimal.ZERO,
+            balance.heldBalance());
+
+    assertEquals(
+            BigDecimal.ZERO,
+            balance.totalBalance());
+}
+
+@Test
+void shouldRejectBalanceForMissingWallet() {
+
+    when(walletRepository.findByIdForUpdate(99L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> walletService.getBalance(99L)
+    );
+
+    verifyNoInteractions(ledgerRepository);
+}
+
+@Test
+void shouldReturnTransactionHistory() {
+
+    LedgerEntry entry = new LedgerEntry(
+            1L,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            new BigDecimal("500.00"),
+            "Card top-up",
+            1L
+    );
+
+    when(walletRepository.existsById(1L))
+            .thenReturn(true);
+
+    when(ledgerRepository
+            .findByWalletIdOrderByCreatedAtDescIdDesc(1L))
+            .thenReturn(List.of(entry));
+
+    List<LedgerEntry> history =
+            walletService.getTransactionHistory(1L);
+
+    assertEquals(1, history.size());
+
+    assertEquals(
+            new BigDecimal("500.00"),
+            history.get(0).getAmount());
+
+    verify(ledgerRepository)
+            .findByWalletIdOrderByCreatedAtDescIdDesc(1L);
+}
+
+@Test
+void shouldRejectHistoryForMissingWallet() {
+
+    when(walletRepository.existsById(99L))
+            .thenReturn(false);
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> walletService.getTransactionHistory(99L)
+    );
+
+    verifyNoInteractions(ledgerRepository);
+}
+
 }
