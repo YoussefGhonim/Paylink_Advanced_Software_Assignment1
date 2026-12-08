@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.access.AccessDeniedException;
 import java.nio.charset.StandardCharsets;
-
+import java.time.LocalDateTime;
 
 
 @Service
@@ -185,11 +185,9 @@ public UserAccount blockCustomer(
     UserAccount customer =
             findCustomerForStatusChange(customerId);
 
-    if (customer.getStatus() == AccountStatus.BLOCKED
-            && customer.getBlockedUntil() == null) {
-
-        return customer;
-    }
+    if (customer.isBlocked()) {
+    return customer;
+}
 
     String oldValue = accountStatusJson(customer);
 
@@ -235,6 +233,51 @@ public UserAccount unblockCustomer(
     auditService.recordAction(
             supportId,
             "UNBLOCK_CUSTOMER",
+            "USER",
+            customerId,
+            reason,
+            oldValue,
+            accountStatusJson(customer)
+    );
+
+    return customer;
+}
+@Transactional
+public UserAccount suspendCustomer(
+        Long customerId,
+        LocalDateTime until,
+        String reason) {
+
+    validateActionReason(reason);
+
+    if (until == null
+            || !until.isAfter(LocalDateTime.now())) {
+
+        throw new IllegalArgumentException(
+                "Suspension expiration must be in the future");
+    }
+
+    UserAccount customer =
+            findCustomerForStatusChange(customerId);
+
+    LocalDateTime currentSuspension =
+            customer.getSuspendedUntil();
+
+    if (currentSuspension != null
+            && !until.isAfter(currentSuspension)) {
+
+        return customer;
+    }
+
+    String oldValue = accountStatusJson(customer);
+
+    customer.suspendUntil(until);
+
+    userRepository.save(customer);
+
+    auditService.recordAction(
+            null,
+            "SUSPEND_CUSTOMER",
             "USER",
             customerId,
             reason,
@@ -292,15 +335,15 @@ private void validateActionReason(String reason) {
 }
 private String accountStatusJson(UserAccount customer) {
 
-    String blockedUntil =
-            customer.getBlockedUntil() == null
+    String suspendedUntil =
+            customer.getSuspendedUntil() == null
                     ? "null"
-                    : "\"" + customer.getBlockedUntil() + "\"";
+                    : "\"" + customer.getSuspendedUntil() + "\"";
 
     return "{\"status\":\""
             + customer.getStatus().name()
-            + "\",\"blockedUntil\":"
-            + blockedUntil + "}";
+            + "\",\"suspendedUntil\":"
+            + suspendedUntil + "}";
 }
 private void validatePassword(String password) {
 

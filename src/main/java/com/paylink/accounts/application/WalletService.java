@@ -116,13 +116,14 @@ public class WalletService {
                         "Wallet not found"));
     }
 
-    private void validateWalletStatus(Wallet wallet) {
+   private void validateWalletStatus(Wallet wallet) {
 
-        if (wallet.getUser().isBlocked()) {
-            throw new IllegalStateException(
-                    "Blocked customers cannot top up");
-        }
+    if (!wallet.getUser().canMakePayments()) {
+        throw new IllegalStateException(
+                "Blocked or suspended customers "
+                        + "cannot perform this operation");
     }
+}
 
     private void recordTopUpAudit(
             Long walletId,
@@ -218,15 +219,15 @@ public WalletHold holdFunds(
 
     validateWalletStatus(wallet);
 
-    BigDecimal availableBalance =
-            ledgerRepository.calculateBalance(
-                    walletId,
-                    BalanceBucket.AVAILABLE);
+   BigDecimal availableBalance =
+        ledgerRepository.calculateBalance(
+                walletId,
+                BalanceBucket.AVAILABLE);
 
-    if (availableBalance.compareTo(amount) < 0) {
-        throw new IllegalStateException(
-                "Insufficient available balance");
-    }
+if (availableBalance.compareTo(amount) < 0) {
+    throw new InsufficientFundsException(
+            "Insufficient available balance");
+}
 
     WalletHold hold = new WalletHold(
             walletId,

@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -96,36 +98,38 @@ class AccountUserDetailsServiceTest {
     }
 
     @Test
-    void shouldIdentifyTemporarilyBlockedCustomer() {
+void shouldAllowSuspendedCustomerToLogin() {
 
-        customer.blockUntil(
-                LocalDateTime.now().plusMinutes(10));
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
 
-        when(userRepository.findByPhone("01012345678"))
-                .thenReturn(Optional.of(customer));
+    when(userRepository.findByPhone("01012345678"))
+            .thenReturn(Optional.of(customer));
 
-        UserDetails details =
-                userDetailsService.loadUserByUsername(
-                        "01012345678");
+    UserDetails details =
+            userDetailsService.loadUserByUsername(
+                    "01012345678");
 
-        assertFalse(details.isAccountNonLocked());
-    }
+    assertTrue(details.isAccountNonLocked());
+}
 
     @Test
-    void shouldAllowExpiredTemporaryBlock() {
+void shouldAllowExpiredSuspension() {
 
-        customer.blockUntil(
-                LocalDateTime.now().minusMinutes(1));
+    ReflectionTestUtils.setField(
+            customer,
+            "suspendedUntil",
+            LocalDateTime.now().minusMinutes(1));
 
-        when(userRepository.findByPhone("01012345678"))
-                .thenReturn(Optional.of(customer));
+    when(userRepository.findByPhone("01012345678"))
+            .thenReturn(Optional.of(customer));
 
-        UserDetails details =
-                userDetailsService.loadUserByUsername(
-                        "01012345678");
+    UserDetails details =
+            userDetailsService.loadUserByUsername(
+                    "01012345678");
 
-        assertTrue(details.isAccountNonLocked());
-    }
+    assertTrue(details.isAccountNonLocked());
+}
 
     @Test
     void shouldAssignAdminRole() {
