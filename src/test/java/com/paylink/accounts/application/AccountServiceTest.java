@@ -4,6 +4,8 @@ import com.paylink.accounts.domain.*;
 import com.paylink.accounts.infrastructure.UserAccountRepository;
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.audit.application.AuditService;
+import jakarta.persistence.EntityManager;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,10 +15,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 class AccountServiceTest {
 
@@ -24,19 +28,27 @@ class AccountServiceTest {
     private WalletRepository walletRepository;
     private AuditService auditService;
     private AccountService accountService;
+    private EntityManager entityManager;
 
     @BeforeEach
-    void setUp() {
+void setUp() {
 
-        userRepository = mock(UserAccountRepository.class);
-        walletRepository = mock(WalletRepository.class);
-        auditService = mock(AuditService.class);
+    userRepository = mock(UserAccountRepository.class);
+    walletRepository = mock(WalletRepository.class);
+    auditService = mock(AuditService.class);
 
-        accountService = new AccountService(
-                userRepository,
-                walletRepository,
-                auditService);
-    }
+    accountService = new AccountService(
+            userRepository,
+            walletRepository,
+            auditService);
+
+    entityManager = mock(EntityManager.class);
+
+    ReflectionTestUtils.setField(
+            accountService,
+            "entityManager",
+            entityManager);
+}
 
     @Test
     void shouldRegisterBasicCustomer() {
@@ -122,8 +134,7 @@ mockValidAdmin();
             "hashedPassword"
     );
 
-    when(userRepository.findById(1L))
-            .thenReturn(Optional.of(customer));
+    mockLockedCustomer(customer);
 
     UserAccount result =
             accountService.verifyCustomer(1L, 2L);
@@ -149,7 +160,7 @@ mockValidAdmin();
 void shouldRejectVerificationOfMissingCustomer() {
 
         mockValidAdmin();
-    when(userRepository.findById(99L))
+    when(walletRepository.findByUserId(99L))
             .thenReturn(Optional.empty());
 
     assertThrows(
@@ -175,8 +186,7 @@ void shouldNotVerifyCustomerTwice() {
 
     customer.verify();
 
-    when(userRepository.findById(1L))
-            .thenReturn(Optional.of(customer));
+    mockLockedCustomer(customer);
 
     UserAccount result =
             accountService.verifyCustomer(1L, 2L);
@@ -204,8 +214,7 @@ void shouldRejectVerificationOfBlockedCustomer() {
 
     customer.block();
 
-    when(userRepository.findById(1L))
-            .thenReturn(Optional.of(customer));
+    mockLockedCustomer(customer);
 
     assertThrows(
             IllegalStateException.class,
@@ -396,6 +405,19 @@ private void mockValidAdmin() {
     when(userRepository.findById(2L))
             .thenReturn(Optional.of(admin));
 }
+private void mockLockedCustomer(UserAccount customer) {
+
+    Wallet wallet = mock(Wallet.class);
+
+    when(wallet.getId()).thenReturn(10L);
+    when(wallet.getUser()).thenReturn(customer);
+
+    when(walletRepository.findByUserId(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(walletRepository.findByIdForUpdate(10L))
+            .thenReturn(Optional.of(wallet));
+}
 
 @Test
 void shouldRejectVerificationByNonAdmin() {
@@ -477,8 +499,7 @@ void shouldRejectVerificationOfNonCustomer() {
 
     when(employee.getRole()).thenReturn(Role.AGENT);
 
-    when(userRepository.findById(1L))
-            .thenReturn(Optional.of(employee));
+    mockLockedCustomer(employee);
 
     assertThrows(
             IllegalArgumentException.class,
@@ -490,4 +511,306 @@ void shouldRejectVerificationOfNonCustomer() {
     verifyNoInteractions(auditService);
 }
 
+private UserAccount prepareSuspensionCustomer() {
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "30301011234567",
+            "hashedPassword"
+    );
+
+    mockLockedCustomer(customer);
+
+    return customer;
+}
+
+@Test
+void shouldSuspendCustomerSuccessfully() {
+
+    UserAccount customer = prepareSuspensionCustomer();
+
+    LocalDateTime until =
+            LocalDateTime.now().plusMinutes(10);
+
+    UserAccount result = accountService.suspendCustomer(
+            1L, until, "Payment velocity violation");
+
+    assertTrue(result.isSuspended());
+    assertFalse(result.isBlocked());
+    assertFalse(result.canMakePayments());
+
+    assertEquals(
+            AccountStatus.ACTIVE,
+            result.getStatus());
+
+    assertEquals(
+            until,
+            result.getSuspendedUntil());
+
+    verify(userRepository).save(customer);
+
+    verify(auditService).recordAction(
+            isNull(),
+            eq("SUSPEND_CUSTOMER"),
+            eq("USER"),
+            eq(1L),
+            eq("Payment velocity violation"),
+            anyString(),
+            anyString()
+    );
+}
+
+@Test
+void shouldRejectExpiredSuspension() {
+
+    LocalDateTime until =
+            LocalDateTime.now().minusMinutes(1);
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.suspendCustomer(
+                    1L, until, "Velocity violation"));
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(auditService);
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+}
+
+@Test
+void shouldRejectMissingSuspensionExpiration() {
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.suspendCustomer(
+                    1L, null, "Velocity violation"));
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectSuspensionWithoutReason() {
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.suspendCustomer(
+                    1L,
+                    LocalDateTime.now().plusMinutes(10),
+                    ""));
+
+    verifyNoInteractions(walletRepository);
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldNotShortenExistingSuspension() {
+
+    UserAccount customer = prepareSuspensionCustomer();
+
+    LocalDateTime originalUntil =
+            LocalDateTime.now().plusMinutes(10);
+
+    customer.suspendUntil(originalUntil);
+
+    accountService.suspendCustomer(
+            1L,
+            originalUntil.minusMinutes(5),
+            "Velocity violation");
+
+    assertEquals(
+            originalUntil,
+            customer.getSuspendedUntil());
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldExtendExistingSuspension() {
+
+    UserAccount customer = prepareSuspensionCustomer();
+
+    LocalDateTime originalUntil =
+            LocalDateTime.now().plusMinutes(10);
+
+    customer.suspendUntil(originalUntil);
+
+    LocalDateTime newUntil =
+            originalUntil.plusMinutes(5);
+
+    accountService.suspendCustomer(
+            1L, newUntil, "Repeated violation");
+
+    assertEquals(
+            newUntil,
+            customer.getSuspendedUntil());
+
+    verify(userRepository).save(customer);
+
+    verify(auditService).recordAction(
+            isNull(),
+            eq("SUSPEND_CUSTOMER"),
+            eq("USER"),
+            eq(1L),
+            eq("Repeated violation"),
+            anyString(),
+            anyString()
+    );
+}
+
+@Test
+void shouldPreservePermanentBlockDuringSuspension() {
+
+    UserAccount customer = prepareSuspensionCustomer();
+
+    customer.block();
+
+    accountService.suspendCustomer(
+            1L,
+            LocalDateTime.now().plusMinutes(10),
+            "Velocity violation");
+
+    assertTrue(customer.isBlocked());
+    assertTrue(customer.isSuspended());
+    assertFalse(customer.canMakePayments());
+
+    assertEquals(
+            AccountStatus.BLOCKED,
+            customer.getStatus());
+}
+
+@Test
+void shouldPreserveSuspensionAfterUnblocking() {
+
+    UserAccount customer = prepareSuspensionCustomer();
+
+    UserAccount support = mock(UserAccount.class);
+
+    when(support.getRole()).thenReturn(Role.SUPPORT);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(support));
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    customer.block();
+
+    accountService.unblockCustomer(
+            1L, 2L, "Investigation completed");
+
+    assertFalse(customer.isBlocked());
+    assertTrue(customer.isSuspended());
+    assertFalse(customer.canMakePayments());
+}
+
+@Test
+void shouldRejectSuspensionOfMissingCustomer() {
+
+    when(walletRepository.findByUserId(99L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.suspendCustomer(
+                    99L,
+                    LocalDateTime.now().plusMinutes(10),
+                    "Velocity violation"));
+
+    verifyNoInteractions(auditService);
+
+    verify(userRepository, never())
+            .save(any(UserAccount.class));
+}
+
+@Test
+void shouldRejectSuspensionOfNonCustomer() {
+
+    UserAccount employee = mock(UserAccount.class);
+    Wallet wallet = mock(Wallet.class);
+
+    when(employee.getRole()).thenReturn(Role.AGENT);
+    when(wallet.getId()).thenReturn(10L);
+    when(wallet.getUser()).thenReturn(employee);
+
+    when(walletRepository.findByUserId(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(walletRepository.findByIdForUpdate(10L))
+            .thenReturn(Optional.of(wallet));
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.suspendCustomer(
+                    1L,
+                    LocalDateTime.now().plusMinutes(10),
+                    "Velocity violation"));
+
+    verifyNoInteractions(auditService);
+}
+
+    @Test
+    void shouldLockWalletBeforeVerifyingCustomer() {
+
+        mockValidAdmin();
+
+        UserAccount customer = prepareSuspensionCustomer();
+
+        accountService.verifyCustomer(1L, 2L);
+
+        var order = inOrder(
+                walletRepository,
+                entityManager,
+                userRepository);
+
+        order.verify(walletRepository)
+                .findByIdForUpdate(10L);
+
+        order.verify(entityManager)
+                .refresh(customer);
+
+        order.verify(userRepository)
+                .save(customer);
+
+        assertEquals(
+                VerificationLevel.VERIFIED,
+                customer.getVerificationLevel());
+    }
+
+    @Test
+    void shouldRejectVerificationWhenRefreshRevealsBlock() {
+
+        mockValidAdmin();
+
+        UserAccount customer = prepareSuspensionCustomer();
+
+        doAnswer(invocation -> {
+
+            customer.block();
+
+            return null;
+
+        }).when(entityManager).refresh(customer);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> accountService.verifyCustomer(1L, 2L)
+        );
+
+        assertTrue(customer.isBlocked());
+
+        assertEquals(
+                VerificationLevel.BASIC,
+                customer.getVerificationLevel());
+
+        verify(userRepository, never())
+                .save(any(UserAccount.class));
+
+        verifyNoInteractions(auditService);
+    }
 }

@@ -4,18 +4,22 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FeeCalculatorTest {
 
     private final FeeCalculator calculator =
             new FeeCalculator();
 
+    private final BigDecimal rate =
+            new BigDecimal("0.40");
+
     @Test
     void shouldCalculateAgentCommission() {
 
         FeeAllocation result = calculator.calculate(
-                new BigDecimal("10.00"), true);
+                new BigDecimal("10.00"), true, rate);
 
         assertEquals(
                 new BigDecimal("10.00"),
@@ -34,7 +38,7 @@ class FeeCalculatorTest {
     void shouldAllocateFullFeeToPlatformWithoutAgent() {
 
         FeeAllocation result = calculator.calculate(
-                new BigDecimal("10.00"), false);
+                new BigDecimal("10.00"), false, rate);
 
         assertEquals(
                 new BigDecimal("0.00"),
@@ -49,7 +53,7 @@ class FeeCalculatorTest {
     void shouldHandleRoundingCorrectly() {
 
         FeeAllocation result = calculator.calculate(
-                new BigDecimal("7.99"), true);
+                new BigDecimal("7.99"), true, rate);
 
         assertEquals(
                 new BigDecimal("3.20"),
@@ -69,7 +73,7 @@ class FeeCalculatorTest {
     void shouldHandleZeroFee() {
 
         FeeAllocation result = calculator.calculate(
-                BigDecimal.ZERO, true);
+                BigDecimal.ZERO, true, rate);
 
         assertEquals(
                 new BigDecimal("0.00"),
@@ -86,8 +90,9 @@ class FeeCalculatorTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> calculator.calculate(
-                        new BigDecimal("-10.00"), true)
-        );
+                        new BigDecimal("-10.00"),
+                        true,
+                        rate));
     }
 
     @Test
@@ -96,7 +101,92 @@ class FeeCalculatorTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> calculator.calculate(
-                        new BigDecimal("10.555"), true)
-        );
+                        new BigDecimal("10.555"),
+                        true,
+                        rate));
+    }
+
+    @Test
+    void shouldAcceptDifferentCommissionRate() {
+
+        FeeAllocation result = calculator.calculate(
+                new BigDecimal("10.00"),
+                true,
+                new BigDecimal("0.25"));
+
+        assertEquals(
+                new BigDecimal("2.50"),
+                result.agentCommission());
+
+        assertEquals(
+                new BigDecimal("7.50"),
+                result.platformIncome());
+    }
+
+    @Test
+    void shouldRejectNegativeCommissionRate() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.calculate(
+                        new BigDecimal("10.00"),
+                        true,
+                        new BigDecimal("-0.10")));
+    }
+
+    @Test
+    void shouldRejectCommissionRateAboveOne() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.calculate(
+                        new BigDecimal("10.00"),
+                        true,
+                        new BigDecimal("1.10")));
+    }
+
+    @Test
+    void shouldRejectMissingCommissionRate() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.calculate(
+                        new BigDecimal("10.00"),
+                        true,
+                        null));
+    }
+
+    @Test
+    void shouldAcceptZeroCommissionRate() {
+
+        FeeAllocation result = calculator.calculate(
+                new BigDecimal("10.00"),
+                true,
+                BigDecimal.ZERO);
+
+        assertEquals(
+                new BigDecimal("0.00"),
+                result.agentCommission());
+
+        assertEquals(
+                new BigDecimal("10.00"),
+                result.platformIncome());
+    }
+
+    @Test
+    void shouldAcceptFullCommissionRate() {
+
+        FeeAllocation result = calculator.calculate(
+                new BigDecimal("10.00"),
+                true,
+                BigDecimal.ONE);
+
+        assertEquals(
+                new BigDecimal("10.00"),
+                result.agentCommission());
+
+        assertEquals(
+                new BigDecimal("0.00"),
+                result.platformIncome());
     }
 }

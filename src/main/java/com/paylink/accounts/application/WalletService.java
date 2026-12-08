@@ -4,6 +4,9 @@ import com.paylink.accounts.domain.LedgerEntry;
 import com.paylink.accounts.domain.LedgerEntryType;
 import com.paylink.accounts.domain.BalanceBucket;
 import com.paylink.accounts.domain.Wallet;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import com.paylink.accounts.domain.UserAccount;
 
 import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.accounts.infrastructure.LedgerEntryRepository;
@@ -76,6 +79,8 @@ public class WalletService {
 
         return entry;
     }
+@PersistenceContext
+private EntityManager entityManager;
 
     private BigDecimal validateAmount(BigDecimal amount) {
 
@@ -116,13 +121,18 @@ public class WalletService {
                         "Wallet not found"));
     }
 
-    private void validateWalletStatus(Wallet wallet) {
+   private void validateWalletStatus(Wallet wallet) {
 
-        if (wallet.getUser().isBlocked()) {
-            throw new IllegalStateException(
-                    "Blocked customers cannot top up");
-        }
+    UserAccount customer = wallet.getUser();
+
+    entityManager.refresh(customer);
+
+    if (!customer.canMakePayments()) {
+        throw new IllegalStateException(
+                "Blocked or suspended customers "
+                        + "cannot perform this operation");
     }
+}
 
     private void recordTopUpAudit(
             Long walletId,
@@ -218,15 +228,15 @@ public WalletHold holdFunds(
 
     validateWalletStatus(wallet);
 
-    BigDecimal availableBalance =
-            ledgerRepository.calculateBalance(
-                    walletId,
-                    BalanceBucket.AVAILABLE);
+   BigDecimal availableBalance =
+        ledgerRepository.calculateBalance(
+                walletId,
+                BalanceBucket.AVAILABLE);
 
-    if (availableBalance.compareTo(amount) < 0) {
-        throw new IllegalStateException(
-                "Insufficient available balance");
-    }
+if (availableBalance.compareTo(amount) < 0) {
+    throw new InsufficientFundsException(
+            "Insufficient available balance");
+}
 
     WalletHold hold = new WalletHold(
             walletId,

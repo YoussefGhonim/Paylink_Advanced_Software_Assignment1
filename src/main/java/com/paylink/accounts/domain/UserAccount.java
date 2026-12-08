@@ -43,8 +43,10 @@ public class UserAccount {
     @Column(nullable = false, length = 20)
     private AccountStatus status;
 
-    @Column(name = "blocked_until")
-    private LocalDateTime blockedUntil;
+    @Column(name = "suspended_until")
+    private LocalDateTime suspendedUntil;
+    @Column(name = "is_platform_account", nullable = false)
+private boolean platformAccount;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -54,14 +56,16 @@ public class UserAccount {
 
     public UserAccount(String fullName, String phone,
                        String nationalId, String passwordHash) {
+
         this.fullName = fullName;
         this.phone = phone;
         this.nationalId = nationalId;
         this.passwordHash = passwordHash;
         this.role = Role.CUSTOMER;
         this.verificationLevel = VerificationLevel.BASIC;
-        this.status = AccountStatus.ACTIVE;
-        this.createdAt = LocalDateTime.now();
+       this.status = AccountStatus.ACTIVE;
+this.platformAccount = false;
+this.createdAt = LocalDateTime.now();
     }
 
     public Long getId() {
@@ -96,9 +100,12 @@ public class UserAccount {
         return status;
     }
 
-    public LocalDateTime getBlockedUntil() {
-        return blockedUntil;
+    public LocalDateTime getSuspendedUntil() {
+        return suspendedUntil;
     }
+    public boolean isPlatformAccount() {
+    return platformAccount;
+}
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
@@ -110,22 +117,43 @@ public class UserAccount {
 
     public void block() {
         this.status = AccountStatus.BLOCKED;
-        this.blockedUntil = null;
-    }
-
-    public void blockUntil(LocalDateTime until) {
-        this.status = AccountStatus.BLOCKED;
-        this.blockedUntil = until;
     }
 
     public void unblock() {
-        this.status = AccountStatus.ACTIVE;
-        this.blockedUntil = null;
+
+    if (platformAccount) {
+        throw new IllegalStateException(
+                "Platform account cannot be unblocked");
+    }
+
+    this.status = AccountStatus.ACTIVE;
+}
+    public void suspendUntil(LocalDateTime until) {
+
+        if (until == null
+                || !until.isAfter(LocalDateTime.now())) {
+
+            throw new IllegalArgumentException(
+                    "Suspension expiration must be in the future");
+        }
+
+        if (suspendedUntil == null
+                || until.isAfter(suspendedUntil)) {
+
+            this.suspendedUntil = until;
+        }
     }
 
     public boolean isBlocked() {
-        return status == AccountStatus.BLOCKED
-                && (blockedUntil == null
-                || blockedUntil.isAfter(LocalDateTime.now()));
+        return status == AccountStatus.BLOCKED;
+    }
+
+    public boolean isSuspended() {
+        return suspendedUntil != null
+                && suspendedUntil.isAfter(LocalDateTime.now());
+    }
+
+    public boolean canMakePayments() {
+        return !isBlocked() && !isSuspended();
     }
 }

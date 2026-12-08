@@ -47,15 +47,16 @@ public class PaymentSettlementService {
         this.auditService = auditService;
     }
 
-    @Transactional
-    public FeeAllocation settleSuccessfulPayment(
-            Long paymentId,
-            Long customerWalletId,
-            Long agentWalletId,
-            Long platformWalletId,
-            BigDecimal billAmount,
-            BigDecimal serviceFee,
-            Long actorId) {
+   @Transactional
+public FeeAllocation settleSuccessfulPayment(
+        Long paymentId,
+        Long customerWalletId,
+        Long agentWalletId,
+        Long platformWalletId,
+        BigDecimal billAmount,
+        BigDecimal serviceFee,
+        BigDecimal commissionRate,
+        Long actorId) {
 
         if (paymentId == null
                 || customerWalletId == null
@@ -81,8 +82,10 @@ public class PaymentSettlementService {
                     "Settlement wallets must be different");
         }
 
-        FeeAllocation allocation = feeCalculator.calculate(
-                serviceFee, agentWalletId != null);
+      FeeAllocation allocation = feeCalculator.calculate(
+        serviceFee,
+        agentWalletId != null,
+        commissionRate);
 
         lockWallets(
                 customerWalletId,
@@ -179,11 +182,12 @@ public class PaymentSettlementService {
             }
 
             if (walletId.equals(platformWalletId)
-                    && wallet.getUser().getRole() != Role.FINANCE) {
+        && (wallet.getUser().getRole() != Role.FINANCE
+        || !wallet.getUser().isPlatformAccount())) {
 
-                throw new IllegalStateException(
-                        "Invalid platform wallet");
-            }
+    throw new IllegalStateException(
+            "Invalid platform wallet");
+}
 
             if (walletId.equals(customerWalletId)
                     && wallet.getUser().getRole() != Role.CUSTOMER) {

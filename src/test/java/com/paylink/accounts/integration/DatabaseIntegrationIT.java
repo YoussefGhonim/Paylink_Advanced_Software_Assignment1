@@ -48,22 +48,83 @@ class DatabaseIntegrationIT {
         assertTrue(tableExists("audit_logs"));
     }
 
-    @Test
-    void shouldApplyAllDatabaseMigrations() {
+   @Test
+void shouldApplyAllDatabaseMigrations() {
 
-        Integer migrationCount = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*)
-                FROM flyway_schema_history
-                WHERE success = true
-                AND version IN ('1', '2', '3', '4')
-                """,
-                Integer.class
-        );
+    Integer migrationCount = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM flyway_schema_history
+            WHERE success = true
+           AND version IN ('1', '2', '3', '4', '5', '6')
+            """,
+            Integer.class
+    );
 
-        assertEquals(4, migrationCount);
-    }
+    assertEquals(6, migrationCount);
+}
+@Test
+void shouldCreateSuspensionColumn() {
 
+    Boolean exists = jdbcTemplate.queryForObject(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                AND table_name = 'users'
+                AND column_name = 'suspended_until'
+            )
+            """,
+            Boolean.class
+    );
+
+    assertTrue(Boolean.TRUE.equals(exists));
+}
+@Test
+void shouldCreateExactlyOnePlatformAccount() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM users
+            WHERE is_platform_account = TRUE
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
+}@Test
+void shouldCreateBlockedFinancePlatformAccount() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM users
+            WHERE is_platform_account = TRUE
+            AND role = 'FINANCE'
+            AND status = 'BLOCKED'
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
+}@Test
+void shouldCreatePlatformWallet() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM wallets w
+            JOIN users u ON w.user_id = u.id
+            WHERE u.is_platform_account = TRUE
+            AND w.currency = 'EGP'
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
+}
     private boolean tableExists(String tableName) {
 
         Boolean exists = jdbcTemplate.queryForObject(

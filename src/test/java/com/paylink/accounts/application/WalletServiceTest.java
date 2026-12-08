@@ -5,6 +5,7 @@ import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.accounts.infrastructure.LedgerEntryRepository;
 import com.paylink.accounts.infrastructure.WalletHoldRepository;
 import com.paylink.audit.application.AuditService;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.time.LocalDateTime;
 
 class WalletServiceTest {
 
@@ -31,6 +34,8 @@ class WalletServiceTest {
     private WalletService walletService;
     private UserAccount customer;
     private Wallet wallet;
+    private EntityManager entityManager;
+
 
     @BeforeEach
     void setUp() {
@@ -46,6 +51,12 @@ class WalletServiceTest {
                 holdRepository,
                 auditService
         );
+        entityManager = mock(EntityManager.class);
+
+ReflectionTestUtils.setField(
+        walletService,
+        "entityManager",
+        entityManager);
 
         customer = new UserAccount(
                 "Test Customer",
@@ -56,6 +67,7 @@ class WalletServiceTest {
 
         wallet = new Wallet(customer);
     }
+
 
     @Test
     void shouldTopUpWalletSuccessfully() {
@@ -417,7 +429,7 @@ void shouldRejectHoldWithInsufficientFunds() {
             .thenReturn(new BigDecimal("200.00"));
 
     assertThrows(
-            IllegalStateException.class,
+        InsufficientFundsException.class,
             () -> walletService.holdFunds(
                     1L,
                     100L,
@@ -1026,5 +1038,295 @@ void shouldRejectReferencedTopUpForBlockedCustomer() {
 
     verifyNoInteractions(auditService);
 }
+@Test
+void shouldRejectSuspendedCustomerTopUp() {
 
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Card top-up")
+    );
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}@Test
+void shouldRejectReferencedTopUpForSuspendedCustomer() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("500.00"),
+                    1L,
+                    "Simulated card top-up",
+                    "CARD-001")
+    );
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}@Test
+void shouldRejectHoldForSuspendedCustomer() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.holdFunds(
+                    1L,
+                    100L,
+                    new BigDecimal("300.00"),
+                    1L)
+    );
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}@Test
+void shouldAllowHoldAfterSuspensionExpires() {
+
+    ReflectionTestUtils.setField(
+        customer,
+        "suspendedUntil",
+        LocalDateTime.now().minusMinutes(1));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.empty());
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.AVAILABLE))
+            .thenReturn(new BigDecimal("1000.00"));
+
+    when(holdRepository.save(any(WalletHold.class)))
+            .thenAnswer(invocation ->
+                    invocation.getArgument(0));
+
+    WalletHold hold = walletService.holdFunds(
+            1L,
+            100L,
+            new BigDecimal("300.00"),
+            1L
+    );
+
+    assertEquals(HoldStatus.ACTIVE, hold.getStatus());
+
+    verify(ledgerRepository, times(2))
+            .save(any(LedgerEntry.class));
+}@Test
+void shouldAllowCaptureDuringSuspension() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    WalletHold hold = new WalletHold(
+            1L, 100L, new BigDecimal("300.00"));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.of(hold));
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.HELD))
+            .thenReturn(new BigDecimal("300.00"));
+
+    WalletHold result =
+            walletService.captureFunds(1L, 100L, 1L);
+
+    assertEquals(
+            HoldStatus.CAPTURED,
+            result.getStatus());
+
+    verify(holdRepository).save(hold);
+
+    verify(ledgerRepository)
+            .save(any(LedgerEntry.class));
+}@Test
+void shouldAllowReleaseDuringSuspension() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    WalletHold hold = new WalletHold(
+            1L, 100L, new BigDecimal("300.00"));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.of(hold));
+
+    when(ledgerRepository.calculateBalance(
+            1L, BalanceBucket.HELD))
+            .thenReturn(new BigDecimal("300.00"));
+
+    WalletHold result =
+            walletService.releaseFunds(1L, 100L, 1L);
+
+    assertEquals(
+            HoldStatus.RELEASED,
+            result.getStatus());
+
+    verify(holdRepository).save(hold);
+
+    verify(ledgerRepository, times(2))
+            .save(any(LedgerEntry.class));
+}@Test
+void shouldReturnExistingHoldDuringSuspension() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    WalletHold existingHold = new WalletHold(
+            1L, 100L, new BigDecimal("300.00"));
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(holdRepository.findByPaymentId(100L))
+            .thenReturn(Optional.of(existingHold));
+
+    WalletHold result = walletService.holdFunds(
+            1L,
+            100L,
+            new BigDecimal("300.00"),
+            1L
+    );
+
+    assertSame(existingHold, result);
+
+    verify(holdRepository, never())
+            .save(any(WalletHold.class));
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}@Test
+void shouldReturnExistingTopUpDuringSuspension() {
+
+    customer.suspendUntil(
+            LocalDateTime.now().plusMinutes(10));
+
+    LedgerEntry existingEntry = new LedgerEntry(
+            1L,
+            null,
+            null,
+            LedgerEntryType.TOP_UP,
+            BalanceBucket.AVAILABLE,
+            new BigDecimal("500.00"),
+            "Simulated card top-up",
+            1L,
+            "CARD-001"
+    );
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.findByFundingReference("CARD-001"))
+            .thenReturn(Optional.of(existingEntry));
+
+    LedgerEntry result = walletService.topUp(
+            1L,
+            new BigDecimal("500.00"),
+            1L,
+            "Simulated card top-up",
+            "CARD-001"
+    );
+
+    assertSame(existingEntry, result);
+
+    verify(ledgerRepository, never())
+            .save(any(LedgerEntry.class));
+
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRefreshCustomerAfterLockingWallet() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.save(any(LedgerEntry.class)))
+            .thenAnswer(invocation ->
+                    invocation.getArgument(0));
+
+    walletService.topUp(
+            1L,
+            new BigDecimal("100.00"),
+            1L,
+            "Card top-up");
+
+    var order = inOrder(
+            walletRepository,
+            entityManager,
+            ledgerRepository);
+
+    order.verify(walletRepository)
+            .findByIdForUpdate(1L);
+
+    order.verify(entityManager)
+            .refresh(customer);
+
+    order.verify(ledgerRepository)
+            .save(any(LedgerEntry.class));
+}
+@Test
+void shouldRejectTopUpWhenRefreshRevealsSuspension() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    doAnswer(invocation -> {
+
+        customer.suspendUntil(
+                LocalDateTime.now().plusMinutes(10));
+
+        return null;
+
+    }).when(entityManager).refresh(customer);
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("100.00"),
+                    1L,
+                    "Card top-up"));
+
+    verify(entityManager).refresh(customer);
+
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
 }

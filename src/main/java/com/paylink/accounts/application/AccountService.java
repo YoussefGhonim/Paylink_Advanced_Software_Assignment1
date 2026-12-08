@@ -10,12 +10,14 @@ import com.paylink.accounts.domain.AccountStatus;
 import com.paylink.accounts.domain.Role;
 
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.access.AccessDeniedException;
 import java.nio.charset.StandardCharsets;
-
+import java.time.LocalDateTime;
 
 
 @Service
@@ -38,31 +40,36 @@ public class AccountService {
         this.auditService = auditService;
     }
 
-    @Transactional
-    public UserAccount registerCustomer(
-            String fullName,
-            String phone,
-            String nationalId,
-            String password) {
+   @Transactional
+public UserAccount registerCustomer(
+        String fullName,
+        String phone,
+        String nationalId,
+        String password) {
 
-        validateUniqueCustomer(phone, nationalId);
+    validateUniqueCustomer(phone, nationalId);
 
-        validateUniqueCustomer(phone, nationalId);
+    validatePassword(password);
 
-validatePassword(password);
+    String passwordHash = passwordEncoder.encode(password);
 
-  String passwordHash = passwordEncoder.encode(password);
-        UserAccount customer = new UserAccount(fullName,phone,nationalId,passwordHash );
+    UserAccount customer = new UserAccount(
+            fullName,
+            phone,
+            nationalId,
+            passwordHash
+    );
 
-        customer = userRepository.save(customer);
+    customer = userRepository.save(customer);
 
-        createWallet(customer);
+    createWallet(customer);
 
-        auditRegistration(customer);
+    auditRegistration(customer);
 
-        return customer;
-
-    }
+    return customer;
+}
+@PersistenceContext
+private EntityManager entityManager;
     private void validateUniqueCustomer(String phone, String nationalId) {
 
     if (userRepository.existsByPhone(phone)) {
@@ -100,7 +107,8 @@ validatePassword(password);
 
     validateAdminActor(adminId);
 
-    UserAccount customer = findCustomer(customerId);
+    UserAccount customer =
+        findCustomerForStatusChange(customerId);
 
     if (customer.getRole() != Role.CUSTOMER) {
         throw new IllegalArgumentException(
@@ -182,11 +190,9 @@ public UserAccount blockCustomer(
     UserAccount customer =
             findCustomerForStatusChange(customerId);
 
-    if (customer.getStatus() == AccountStatus.BLOCKED
-            && customer.getBlockedUntil() == null) {
-
-        return customer;
-    }
+    if (customer.isBlocked()) {
+    return customer;
+}
 
     String oldValue = accountStatusJson(customer);
 
@@ -241,6 +247,51 @@ public UserAccount unblockCustomer(
 
     return customer;
 }
+@Transactional
+public UserAccount suspendCustomer(
+        Long customerId,
+        LocalDateTime until,
+        String reason) {
+
+    validateActionReason(reason);
+
+    if (until == null
+            || !until.isAfter(LocalDateTime.now())) {
+
+        throw new IllegalArgumentException(
+                "Suspension expiration must be in the future");
+    }
+
+    UserAccount customer =
+            findCustomerForStatusChange(customerId);
+
+    LocalDateTime currentSuspension =
+            customer.getSuspendedUntil();
+
+    if (currentSuspension != null
+            && !until.isAfter(currentSuspension)) {
+
+        return customer;
+    }
+
+    String oldValue = accountStatusJson(customer);
+
+    customer.suspendUntil(until);
+
+    userRepository.save(customer);
+
+    auditService.recordAction(
+            null,
+            "SUSPEND_CUSTOMER",
+            "USER",
+            customerId,
+            reason,
+            oldValue,
+            accountStatusJson(customer)
+    );
+
+    return customer;
+}
 private void validateSupportActor(Long supportId) {
 
     UserAccount support = userRepository
@@ -273,6 +324,8 @@ private UserAccount findCustomerForStatusChange(
 
     UserAccount customer = lockedWallet.getUser();
 
+    entityManager.refresh(customer);
+
     if (customer.getRole() != Role.CUSTOMER) {
         throw new IllegalArgumentException(
                 "Account is not a customer account");
@@ -289,15 +342,15 @@ private void validateActionReason(String reason) {
 }
 private String accountStatusJson(UserAccount customer) {
 
-    String blockedUntil =
-            customer.getBlockedUntil() == null
+    String suspendedUntil =
+            customer.getSuspendedUntil() == null
                     ? "null"
-                    : "\"" + customer.getBlockedUntil() + "\"";
+                    : "\"" + customer.getSuspendedUntil() + "\"";
 
     return "{\"status\":\""
             + customer.getStatus().name()
-            + "\",\"blockedUntil\":"
-            + blockedUntil + "}";
+            + "\",\"suspendedUntil\":"
+            + suspendedUntil + "}";
 }
 private void validatePassword(String password) {
 

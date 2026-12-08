@@ -16,6 +16,11 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 class PaymentSettlementServiceTest {
@@ -55,6 +60,8 @@ class PaymentSettlementServiceTest {
         customerWallet = createWallet(Role.CUSTOMER);
         agentWallet = createWallet(Role.AGENT);
         platformWallet = createWallet(Role.FINANCE);
+        when(platformWallet.getUser().isPlatformAccount())
+        .thenReturn(true);
 
         hold = new WalletHold(
                 1L,
@@ -102,6 +109,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null
                 );
 
@@ -181,6 +189,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null
                 );
 
@@ -257,6 +266,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null
                 );
 
@@ -292,6 +302,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -314,6 +325,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("600.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -339,6 +351,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -364,6 +377,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -389,6 +403,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -417,6 +432,7 @@ class PaymentSettlementServiceTest {
                         3L,
                         new BigDecimal("500.00"),
                         new BigDecimal("10.00"),
+                        new BigDecimal("0.40"),
                         null)
         );
 
@@ -456,6 +472,7 @@ class PaymentSettlementServiceTest {
                 7L,
                 new BigDecimal("500.00"),
                 new BigDecimal("10.00"),
+                new BigDecimal("0.40"),
                 null
         );
 
@@ -476,4 +493,72 @@ class PaymentSettlementServiceTest {
         order.verify(walletService)
                 .captureFunds(10L, 101L, null);
     }
+    @Test
+void shouldSettleUsingConfiguredCommissionRate() {
+
+    prepareSettlement();
+
+    FeeAllocation result =
+            settlementService.settleSuccessfulPayment(
+                    101L,
+                    1L,
+                    2L,
+                    3L,
+                    new BigDecimal("500.00"),
+                    new BigDecimal("10.00"),
+                    new BigDecimal("0.25"),
+                    null
+            );
+
+    assertEquals(
+            new BigDecimal("2.50"),
+            result.agentCommission());
+
+    assertEquals(
+            new BigDecimal("7.50"),
+            result.platformIncome());
+
+    ArgumentCaptor<LedgerEntry> captor =
+            ArgumentCaptor.forClass(LedgerEntry.class);
+
+    verify(ledgerRepository, times(2))
+            .save(captor.capture());
+
+    List<LedgerEntry> entries = captor.getAllValues();
+
+    assertEquals(
+            new BigDecimal("2.50"),
+            entries.get(0).getAmount());
+
+    assertEquals(
+            new BigDecimal("7.50"),
+            entries.get(1).getAmount());
+}
+@Test
+void shouldRejectOrdinaryFinanceWallet() {
+
+    prepareSettlement();
+
+    Wallet financeWallet = createWallet(Role.FINANCE);
+
+    when(walletRepository.findByIdForUpdate(3L))
+            .thenReturn(Optional.of(financeWallet));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> settlementService.settleSuccessfulPayment(
+                    101L,
+                    1L,
+                    2L,
+                    3L,
+                    new BigDecimal("500.00"),
+                    new BigDecimal("10.00"),
+                    new BigDecimal("0.40"),
+                    null)
+    );
+
+    verifyNoInteractions(walletService);
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
+}
 }
