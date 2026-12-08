@@ -9,9 +9,11 @@ import com.paylink.accounts.domain.VerificationLevel;
 import com.paylink.accounts.domain.AccountStatus;
 import com.paylink.accounts.domain.Role;
 
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.access.AccessDeniedException;
 import java.nio.charset.StandardCharsets;
 
 
@@ -106,7 +108,14 @@ validatePassword(password);
 public UserAccount verifyCustomer(
         Long customerId, Long adminId) {
 
+    validateAdminActor(adminId);
+
     UserAccount customer = findCustomer(customerId);
+
+    if (customer.getRole() != Role.CUSTOMER) {
+        throw new IllegalArgumentException(
+                "Account is not a customer account");
+    }
 
     if (customer.isBlocked()) {
         throw new IllegalStateException(
@@ -115,6 +124,7 @@ public UserAccount verifyCustomer(
 
     if (customer.getVerificationLevel()
             == VerificationLevel.VERIFIED) {
+
         return customer;
     }
 
@@ -126,7 +136,29 @@ public UserAccount verifyCustomer(
 
     return customer;
 }
+private void validateAdminActor(Long adminId) {
 
+    if (adminId == null) {
+        throw new AccessDeniedException(
+                "Administrator ID is required");
+    }
+
+    UserAccount admin = userRepository.findById(adminId)
+            .orElseThrow(() -> new AccessDeniedException(
+                    "Administrator not found"));
+
+    if (admin.getRole() != Role.ADMIN) {
+
+        throw new AccessDeniedException(
+                "Only administrators can verify customers");
+    }
+
+    if (admin.isBlocked()) {
+
+        throw new AccessDeniedException(
+                "Blocked administrators cannot verify customers");
+    }
+}
 private UserAccount findCustomer(Long customerId) {
 
     return userRepository.findById(customerId)

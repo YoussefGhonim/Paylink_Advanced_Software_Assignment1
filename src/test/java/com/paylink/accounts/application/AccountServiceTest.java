@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 
@@ -113,7 +114,7 @@ class AccountServiceTest {
     }
     @Test
 void shouldVerifyBasicCustomer() {
-
+mockValidAdmin();
     UserAccount customer = new UserAccount(
             "Test Customer",
             "01012345678",
@@ -147,6 +148,7 @@ void shouldVerifyBasicCustomer() {
 @Test
 void shouldRejectVerificationOfMissingCustomer() {
 
+        mockValidAdmin();
     when(userRepository.findById(99L))
             .thenReturn(Optional.empty());
 
@@ -162,6 +164,7 @@ void shouldRejectVerificationOfMissingCustomer() {
 }
 @Test
 void shouldNotVerifyCustomerTwice() {
+        mockValidAdmin();
 
     UserAccount customer = new UserAccount(
             "Test Customer",
@@ -191,6 +194,7 @@ void shouldNotVerifyCustomerTwice() {
 @Test
 void shouldRejectVerificationOfBlockedCustomer() {
 
+        mockValidAdmin();
     UserAccount customer = new UserAccount(
             "Test Customer",
             "01012345678",
@@ -378,6 +382,110 @@ void shouldRejectBlockingMissingCustomer() {
 
     verify(userRepository, never())
             .save(any(UserAccount.class));
+
+    verifyNoInteractions(auditService);
+}
+private void mockValidAdmin() {
+
+    UserAccount admin = mock(UserAccount.class);
+
+    when(admin.getRole()).thenReturn(Role.ADMIN);
+
+    when(admin.isBlocked()).thenReturn(false);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(admin));
+}
+
+@Test
+void shouldRejectVerificationByNonAdmin() {
+
+    UserAccount employee = mock(UserAccount.class);
+
+    when(employee.getRole()).thenReturn(Role.SUPPORT);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(employee));
+
+    assertThrows(
+            AccessDeniedException.class,
+            () -> accountService.verifyCustomer(1L, 2L)
+    );
+
+    verify(userRepository, never()).save(any());
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectVerificationByBlockedAdmin() {
+
+    UserAccount admin = mock(UserAccount.class);
+
+    when(admin.getRole()).thenReturn(Role.ADMIN);
+
+    when(admin.isBlocked()).thenReturn(true);
+
+    when(userRepository.findById(2L))
+            .thenReturn(Optional.of(admin));
+
+    assertThrows(
+            AccessDeniedException.class,
+            () -> accountService.verifyCustomer(1L, 2L)
+    );
+
+    verify(userRepository, never()).save(any());
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectVerificationByMissingAdmin() {
+
+    when(userRepository.findById(99L))
+            .thenReturn(Optional.empty());
+
+    assertThrows(
+            AccessDeniedException.class,
+            () -> accountService.verifyCustomer(1L, 99L)
+    );
+
+    verify(userRepository, never()).save(any());
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectVerificationWithoutAdminId() {
+
+    assertThrows(
+            AccessDeniedException.class,
+            () -> accountService.verifyCustomer(1L, null)
+    );
+
+    verify(userRepository, never()).save(any());
+
+    verifyNoInteractions(auditService);
+}
+
+@Test
+void shouldRejectVerificationOfNonCustomer() {
+
+    mockValidAdmin();
+
+    UserAccount employee = mock(UserAccount.class);
+
+    when(employee.getRole()).thenReturn(Role.AGENT);
+
+    when(userRepository.findById(1L))
+            .thenReturn(Optional.of(employee));
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> accountService.verifyCustomer(1L, 2L)
+    );
+
+    verify(userRepository, never()).save(any());
 
     verifyNoInteractions(auditService);
 }
