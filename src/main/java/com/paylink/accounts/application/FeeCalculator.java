@@ -8,16 +8,22 @@ import org.springframework.stereotype.Component;
 @Component
 public class FeeCalculator {
 
-    private static final BigDecimal AGENT_RATE =
-            new BigDecimal("0.40");
-
     public FeeAllocation calculate(
             BigDecimal totalFee,
-            boolean agentAssisted) {
+            boolean agentAssisted,
+            BigDecimal commissionRate) {
 
         if (totalFee == null || totalFee.signum() < 0) {
             throw new IllegalArgumentException(
                     "Fee cannot be negative");
+        }
+
+        if (commissionRate == null
+                || commissionRate.signum() < 0
+                || commissionRate.compareTo(BigDecimal.ONE) > 0) {
+
+            throw new IllegalArgumentException(
+                    "Commission rate must be between 0 and 1");
         }
 
         try {
@@ -39,7 +45,7 @@ public class FeeCalculator {
         if (agentAssisted) {
 
             agentCommission = totalFee
-                    .multiply(AGENT_RATE)
+                    .multiply(commissionRate)
                     .setScale(2, RoundingMode.HALF_UP);
         }
 
