@@ -4,7 +4,9 @@
 
 **Member:** Member 1 — Accounts, Wallet and Ledger
 
-**Branch:** `feature/accounts-wallet`
+**Original branch:** `feature/accounts-wallet`
+
+**Integration fixes branch:** `fix/accounts-wallet-integration`
 
 **Phase:** Phase 2 — Implementation
 
@@ -54,6 +56,8 @@ Additional implementation includes authentication, role-based authorization, CSR
 | V2__create_audit_logs.sql | Audit logs |
 | V3__create_wallet_ledger.sql | Wallet holds and ledger entries |
 | V4__add_funding_reference.sql | Duplicate funding protection |
+| V5__separate_account_suspension.sql | Separate temporary suspension from permanent blocking |
+| V6__create_platform_wallet.sql | Provision dedicated platform account and wallet |
 
 Wallet balances are calculated from ledger entries rather than stored as mutable balance columns.
 
@@ -116,7 +120,7 @@ For successful payments requiring fee distribution, use PaymentSettlementService
 
 ### 6.4 Successful Payment Settlement
 
-`paymentSettlementService.settleSuccessfulPayment(paymentId, customerWalletId, agentWalletId, platformWalletId, billAmount, serviceFee, actorId)`
+`paymentSettlementService.settleSuccessfulPayment(paymentId, customerWalletId, agentWalletId, platformWalletId, billAmount, serviceFee, commissionRate, actorId)`
 
 This operation performs:
 
@@ -125,7 +129,7 @@ This operation performs:
 - Platform fee income allocation.
 - Audit logging.
 
-The agent receives 40% of the service fee for agent-assisted payments. The remaining fee is allocated to the platform wallet.
+The default agent commission is 40% of the service fee. The commission rate must be supplied from the payment module configuration rather than hardcoded. Pass 0.40 for the default rate. The remaining fee is allocated to the platform wallet. Preserve the applicable rate for settlement retries.
 
 For direct customer payments, pass null as agentWalletId.
 
@@ -143,11 +147,72 @@ Do not hold a database wallet lock while waiting for an external biller response
 ### 6.6 Integration Responsibilities
 
 - Coordinate payment foreign keys with the payment module.
-- Use new Flyway migration versions after V4.
-- Configure a dedicated platform fee wallet associated with a FINANCE account.
+- Coordinate Flyway migration versions: Member 1 uses V1-V9, Member 2 uses V10-V19, Member 3 uses V20-V29, and Member 4 uses V30 onward. Coordinate migration execution order before deployment.
+- Retrieve the dedicated platform wallet ID using PlatformWalletService.getPlatformWalletId(). Migration V6 provisions this wallet automatically.
 - Extend SecurityConfig with the payment module's authorized endpoints.
 - Coordinate transaction boundaries and payment state transitions.
 - Implement payment-specific limits and velocity rules in the payment module.
+
+
+### 6.7 Temporary Customer Suspension
+
+`accountService.suspendCustomer(customerId, until, reason)`
+
+- Member 2 implements the payment velocity detection rules.
+- More than five payments within 60 seconds triggers a ten-minute suspension.
+- Temporary suspension is separate from permanent support blocking.
+- Suspended customers can authenticate and view wallet balances and history.
+- Suspended customers cannot initiate new fund reservations or top-ups.
+- Existing payment holds can still be captured or released.
+- Suspension expiration is evaluated automatically.
+- A repeated suspension cannot shorten an existing suspension.
+- Suspension does not remove a permanent account block.
+
+The top-up restriction is an additional protective design decision and should be confirmed with the team.
+
+### 6.8 Insufficient Funds Handling
+
+WalletService.holdFunds throws InsufficientFundsException when the available balance is insufficient.
+
+Member 2 must handle this exception and ensure the Rejected payment state is persisted using an appropriate transaction boundary.
+
+Catching the exception inside a transaction that has already been marked rollback-only is not sufficient.
+
+Do not introduce independent wallet transactions without reviewing payment atomicity and rollback behavior.
+
+### 6.9 Platform Wallet and Commission
+
+`platformWalletService.getPlatformWalletId()`
+
+`feeCalculator.calculate(serviceFee, agentAssisted, commissionRate)`
+
+- Migration V6 provisions one dedicated platform account and wallet.
+- The platform account has the FINANCE role and cannot authenticate or be unblocked.
+- The platform wallet ID must not be hardcoded.
+- Commission rates are supplied by Member 2 from configuration.
+- Payment settlement validates that the destination is the dedicated platform wallet.
+- Successful settlement captures customer funds and distributes applicable fees atomically.
+
+### 6.10 Concurrency and Transaction Rules
+
+- Wallet mutations acquire pessimistic wallet locks.
+- Customer verification, blocking, unblocking and suspension use the same customer wallet lock.
+- Customer state is refreshed after acquiring the lock to avoid stale cached account information.
+- Callers must not have pending unflushed customer entity modifications when invoking operations that refresh the customer.
+- All customer status changes should go through AccountService.
+- Settlement locks multiple wallets in ascending wallet ID order.
+- Do not hold wallet locks while waiting for external biller responses.
+- Keep funds held for Unknown payments until reconciliation determines the outcome.
+
+These concurrency mechanisms have passed standard unit tests. Actual PostgreSQL locking and transaction behavior still require integration testing.
+
+### 6.11 Integration Responsibilities for Member 3
+
+- Communicate confirmed biller success or definitive failure to the payment module.
+- Use the payment module to coordinate settlement or fund release.
+- Preserve wallet holds for Unknown outcomes.
+- Do not independently modify wallet balances or ledger entries.
+- Coordinate reconciliation and retry behavior with Member 2.
 
 ## 7. Audit Logging
 
@@ -155,6 +220,7 @@ AuditService records relevant account and wallet operations, including:
 
 - Customer registration and verification.
 - Customer blocking and unblocking.
+- Temporary customer suspension and suspension extension.
 - Wallet top-ups.
 - Fund reservation, capture and release.
 - Agent commission and platform fee income.
@@ -193,7 +259,7 @@ Verified results:
 
 | Metric | Result |
 |---|---|
-| Executed tests | 137 |
+| Executed standard tests | 175 |
 | Failures | 0 |
 | Errors | 0 |
 | Skipped tests among executed tests | 0 |
@@ -201,7 +267,9 @@ Verified results:
 | Maven build | SUCCESS |
 | JAR packaging | SUCCESS |
 
-Verification commit: `b78e5c9`
+Original verification commit: `b78e5c9`
+
+Latest verified implementation commit: `96e0d38`
 
 ## 10. PostgreSQL Integration Testing — Member 4
 
@@ -213,7 +281,7 @@ The following integration test classes have been implemented:
 | AccountPersistenceIT | Account and wallet persistence |
 | WalletPersistenceIT | Ledger and wallet operations |
 | TransactionRollbackIT | Transaction rollback on audit failure |
-| WalletConcurrencyIT | Concurrent overspending prevention |
+| WalletConcurrencyIT | Concurrent overspending prevention and stale customer suspension protection |
 
 These tests require a dedicated PostgreSQL test database named `paylink_test`.
 
@@ -250,15 +318,15 @@ The tests should be reviewed and updated when payment foreign keys and additiona
 - Payment holds support repeated requests without repeating completed financial movements.
 - HTTP Basic authentication is used for the academic implementation and requires HTTPS outside local development.
 - Card funding is simulated rather than connected to a real payment provider.
-- A dedicated FINANCE wallet is proposed for platform fee income.
+- A dedicated, non-login FINANCE account and platform wallet are provisioned by migration V6. Ordinary FINANCE wallets cannot receive platform fee settlements.
 
 ## 12. Remaining Integration Tasks and Limitations
 
 - Execute all PostgreSQL integration tests.
 - Verify database transaction rollback and concurrent wallet operations.
 - Add payment foreign keys after the payment schema becomes available.
-- Provision privileged accounts and the platform fee wallet.
-- Verify account status consistency under concurrent blocking and wallet operations.
+- Provision privileged operational accounts and verify the platform wallet created by migration V6.
+- Execute PostgreSQL regression tests for account status consistency under concurrent blocking, suspension, verification and wallet operations.
 - Verify cross-module payment settlement and reconciliation.
 - Review database-level ledger immutability enforcement.
 - Complete team-level end-to-end testing.
@@ -268,3 +336,19 @@ The tests should be reviewed and updated when payment foreign keys and additiona
 The Member 1 core implementation is complete and has passed standard Maven build verification.
 
 Final database and cross-module integration verification remains pending.
+
+### Integration Correction History
+
+| Commit | Correction |
+|---|---|
+| 3c281c4 | Remove redundant customer uniqueness validation |
+| 0d6745f | Support configurable agent commission rates |
+| 53b8c78 | Separate temporary suspension and permanent blocking |
+| 5a54bdf | Provision dedicated platform wallet |
+| 96e0d38 | Protect concurrent account and wallet operations |
+
+All five implementation correction commits identify ChatGPT GPT-6.2 as the AI model used.
+
+The standard test suite increased from 137 to 175 passing tests.
+
+PostgreSQL integration tests remain unexecuted and require a configured test database.
