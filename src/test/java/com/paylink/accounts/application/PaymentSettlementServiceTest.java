@@ -60,6 +60,8 @@ class PaymentSettlementServiceTest {
         customerWallet = createWallet(Role.CUSTOMER);
         agentWallet = createWallet(Role.AGENT);
         platformWallet = createWallet(Role.FINANCE);
+        when(platformWallet.getUser().isPlatformAccount())
+        .thenReturn(true);
 
         hold = new WalletHold(
                 1L,
@@ -531,5 +533,32 @@ void shouldSettleUsingConfiguredCommissionRate() {
     assertEquals(
             new BigDecimal("7.50"),
             entries.get(1).getAmount());
+}
+@Test
+void shouldRejectOrdinaryFinanceWallet() {
+
+    prepareSettlement();
+
+    Wallet financeWallet = createWallet(Role.FINANCE);
+
+    when(walletRepository.findByIdForUpdate(3L))
+            .thenReturn(Optional.of(financeWallet));
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> settlementService.settleSuccessfulPayment(
+                    101L,
+                    1L,
+                    2L,
+                    3L,
+                    new BigDecimal("500.00"),
+                    new BigDecimal("10.00"),
+                    new BigDecimal("0.40"),
+                    null)
+    );
+
+    verifyNoInteractions(walletService);
+    verifyNoInteractions(ledgerRepository);
+    verifyNoInteractions(auditService);
 }
 }

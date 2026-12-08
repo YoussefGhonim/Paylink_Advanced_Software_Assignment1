@@ -45,6 +45,8 @@ public class UserAccount {
 
     @Column(name = "suspended_until")
     private LocalDateTime suspendedUntil;
+    @Column(name = "is_platform_account", nullable = false)
+private boolean platformAccount;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -61,8 +63,9 @@ public class UserAccount {
         this.passwordHash = passwordHash;
         this.role = Role.CUSTOMER;
         this.verificationLevel = VerificationLevel.BASIC;
-        this.status = AccountStatus.ACTIVE;
-        this.createdAt = LocalDateTime.now();
+       this.status = AccountStatus.ACTIVE;
+this.platformAccount = false;
+this.createdAt = LocalDateTime.now();
     }
 
     public Long getId() {
@@ -100,6 +103,9 @@ public class UserAccount {
     public LocalDateTime getSuspendedUntil() {
         return suspendedUntil;
     }
+    public boolean isPlatformAccount() {
+    return platformAccount;
+}
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
@@ -114,9 +120,14 @@ public class UserAccount {
     }
 
     public void unblock() {
-        this.status = AccountStatus.ACTIVE;
+
+    if (platformAccount) {
+        throw new IllegalStateException(
+                "Platform account cannot be unblocked");
     }
 
+    this.status = AccountStatus.ACTIVE;
+}
     public void suspendUntil(LocalDateTime until) {
 
         if (until == null

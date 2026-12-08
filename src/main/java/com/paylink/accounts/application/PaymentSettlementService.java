@@ -182,11 +182,12 @@ public FeeAllocation settleSuccessfulPayment(
             }
 
             if (walletId.equals(platformWalletId)
-                    && wallet.getUser().getRole() != Role.FINANCE) {
+        && (wallet.getUser().getRole() != Role.FINANCE
+        || !wallet.getUser().isPlatformAccount())) {
 
-                throw new IllegalStateException(
-                        "Invalid platform wallet");
-            }
+    throw new IllegalStateException(
+            "Invalid platform wallet");
+}
 
             if (walletId.equals(customerWalletId)
                     && wallet.getUser().getRole() != Role.CUSTOMER) {

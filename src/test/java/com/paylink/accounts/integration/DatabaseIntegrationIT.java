@@ -56,12 +56,12 @@ void shouldApplyAllDatabaseMigrations() {
             SELECT COUNT(*)
             FROM flyway_schema_history
             WHERE success = true
-            AND version IN ('1', '2', '3', '4', '5')
+           AND version IN ('1', '2', '3', '4', '5', '6')
             """,
             Integer.class
     );
 
-    assertEquals(5, migrationCount);
+    assertEquals(6, migrationCount);
 }
 @Test
 void shouldCreateSuspensionColumn() {
@@ -80,6 +80,50 @@ void shouldCreateSuspensionColumn() {
     );
 
     assertTrue(Boolean.TRUE.equals(exists));
+}
+@Test
+void shouldCreateExactlyOnePlatformAccount() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM users
+            WHERE is_platform_account = TRUE
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
+}@Test
+void shouldCreateBlockedFinancePlatformAccount() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM users
+            WHERE is_platform_account = TRUE
+            AND role = 'FINANCE'
+            AND status = 'BLOCKED'
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
+}@Test
+void shouldCreatePlatformWallet() {
+
+    Integer count = jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM wallets w
+            JOIN users u ON w.user_id = u.id
+            WHERE u.is_platform_account = TRUE
+            AND w.currency = 'EGP'
+            """,
+            Integer.class
+    );
+
+    assertEquals(1, count);
 }
     private boolean tableExists(String tableName) {
 

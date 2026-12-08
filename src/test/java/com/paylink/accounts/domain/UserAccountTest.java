@@ -5,6 +5,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class UserAccountTest {
@@ -62,4 +63,43 @@ class UserAccountTest {
         assertFalse(customer.isBlocked());
         assertFalse(customer.canMakePayments());
     }
+    @Test
+void shouldNotCreateCustomerAsPlatformAccount() {
+
+    UserAccount customer = new UserAccount(
+            "Test Customer",
+            "01012345678",
+            "12345678901234",
+            "hashedPassword"
+    );
+
+    assertFalse(customer.isPlatformAccount());
+}@Test
+void shouldPreventUnblockingPlatformAccount() {
+
+    UserAccount platform = new UserAccount(
+            "PayLink Platform",
+            "PLATFORM_SYSTEM",
+            "PLATFORM",
+            "!DISABLED!"
+    );
+
+    ReflectionTestUtils.setField(
+            platform,
+            "platformAccount",
+            true);
+
+    ReflectionTestUtils.setField(
+            platform,
+            "role",
+            Role.FINANCE);
+
+    platform.block();
+
+    assertThrows(
+            IllegalStateException.class,
+            platform::unblock);
+
+    assertTrue(platform.isBlocked());
+}
 }

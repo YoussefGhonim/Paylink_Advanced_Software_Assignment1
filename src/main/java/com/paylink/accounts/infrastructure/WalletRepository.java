@@ -14,6 +14,12 @@ public interface WalletRepository
 
     Optional<Wallet> findByUserId(Long userId);
 
+    @Query("""
+            SELECT w FROM Wallet w
+            WHERE w.user.platformAccount = true
+            """)
+    Optional<Wallet> findPlatformWallet();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT w FROM Wallet w WHERE w.id = :walletId")
     Optional<Wallet> findByIdForUpdate(
