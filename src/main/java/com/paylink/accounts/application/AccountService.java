@@ -10,6 +10,8 @@ import com.paylink.accounts.domain.AccountStatus;
 import com.paylink.accounts.domain.Role;
 
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -66,6 +68,8 @@ public UserAccount registerCustomer(
 
     return customer;
 }
+@PersistenceContext
+private EntityManager entityManager;
     private void validateUniqueCustomer(String phone, String nationalId) {
 
     if (userRepository.existsByPhone(phone)) {
@@ -103,7 +107,8 @@ public UserAccount registerCustomer(
 
     validateAdminActor(adminId);
 
-    UserAccount customer = findCustomer(customerId);
+    UserAccount customer =
+        findCustomerForStatusChange(customerId);
 
     if (customer.getRole() != Role.CUSTOMER) {
         throw new IllegalArgumentException(
@@ -318,6 +323,8 @@ private UserAccount findCustomerForStatusChange(
                     "Wallet not found"));
 
     UserAccount customer = lockedWallet.getUser();
+
+    entityManager.refresh(customer);
 
     if (customer.getRole() != Role.CUSTOMER) {
         throw new IllegalArgumentException(

@@ -5,6 +5,7 @@ import com.paylink.accounts.infrastructure.WalletRepository;
 import com.paylink.accounts.infrastructure.LedgerEntryRepository;
 import com.paylink.accounts.infrastructure.WalletHoldRepository;
 import com.paylink.audit.application.AuditService;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,8 @@ class WalletServiceTest {
     private WalletService walletService;
     private UserAccount customer;
     private Wallet wallet;
+    private EntityManager entityManager;
+
 
     @BeforeEach
     void setUp() {
@@ -48,6 +51,12 @@ class WalletServiceTest {
                 holdRepository,
                 auditService
         );
+        entityManager = mock(EntityManager.class);
+
+ReflectionTestUtils.setField(
+        walletService,
+        "entityManager",
+        entityManager);
 
         customer = new UserAccount(
                 "Test Customer",
@@ -58,6 +67,7 @@ class WalletServiceTest {
 
         wallet = new Wallet(customer);
     }
+
 
     @Test
     void shouldTopUpWalletSuccessfully() {
@@ -1259,6 +1269,64 @@ void shouldReturnExistingTopUpDuringSuspension() {
     verify(ledgerRepository, never())
             .save(any(LedgerEntry.class));
 
+    verifyNoInteractions(auditService);
+}
+@Test
+void shouldRefreshCustomerAfterLockingWallet() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    when(ledgerRepository.save(any(LedgerEntry.class)))
+            .thenAnswer(invocation ->
+                    invocation.getArgument(0));
+
+    walletService.topUp(
+            1L,
+            new BigDecimal("100.00"),
+            1L,
+            "Card top-up");
+
+    var order = inOrder(
+            walletRepository,
+            entityManager,
+            ledgerRepository);
+
+    order.verify(walletRepository)
+            .findByIdForUpdate(1L);
+
+    order.verify(entityManager)
+            .refresh(customer);
+
+    order.verify(ledgerRepository)
+            .save(any(LedgerEntry.class));
+}
+@Test
+void shouldRejectTopUpWhenRefreshRevealsSuspension() {
+
+    when(walletRepository.findByIdForUpdate(1L))
+            .thenReturn(Optional.of(wallet));
+
+    doAnswer(invocation -> {
+
+        customer.suspendUntil(
+                LocalDateTime.now().plusMinutes(10));
+
+        return null;
+
+    }).when(entityManager).refresh(customer);
+
+    assertThrows(
+            IllegalStateException.class,
+            () -> walletService.topUp(
+                    1L,
+                    new BigDecimal("100.00"),
+                    1L,
+                    "Card top-up"));
+
+    verify(entityManager).refresh(customer);
+
+    verifyNoInteractions(ledgerRepository);
     verifyNoInteractions(auditService);
 }
 }
