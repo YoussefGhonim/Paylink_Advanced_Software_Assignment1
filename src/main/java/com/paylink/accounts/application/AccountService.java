@@ -38,31 +38,34 @@ public class AccountService {
         this.auditService = auditService;
     }
 
-    @Transactional
-    public UserAccount registerCustomer(
-            String fullName,
-            String phone,
-            String nationalId,
-            String password) {
+   @Transactional
+public UserAccount registerCustomer(
+        String fullName,
+        String phone,
+        String nationalId,
+        String password) {
 
-        validateUniqueCustomer(phone, nationalId);
+    validateUniqueCustomer(phone, nationalId);
 
-        validateUniqueCustomer(phone, nationalId);
+    validatePassword(password);
 
-validatePassword(password);
+    String passwordHash = passwordEncoder.encode(password);
 
-  String passwordHash = passwordEncoder.encode(password);
-        UserAccount customer = new UserAccount(fullName,phone,nationalId,passwordHash );
+    UserAccount customer = new UserAccount(
+            fullName,
+            phone,
+            nationalId,
+            passwordHash
+    );
 
-        customer = userRepository.save(customer);
+    customer = userRepository.save(customer);
 
-        createWallet(customer);
+    createWallet(customer);
 
-        auditRegistration(customer);
+    auditRegistration(customer);
 
-        return customer;
-
-    }
+    return customer;
+}
     private void validateUniqueCustomer(String phone, String nationalId) {
 
     if (userRepository.existsByPhone(phone)) {
