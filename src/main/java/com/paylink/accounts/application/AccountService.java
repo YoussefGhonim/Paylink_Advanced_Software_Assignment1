@@ -52,14 +52,7 @@ public class AccountService {
 validatePassword(password);
 
   String passwordHash = passwordEncoder.encode(password);
-
-    
-        UserAccount customer = new UserAccount(
-                fullName,
-                phone,
-                nationalId,
-                passwordHash
-        );
+        UserAccount customer = new UserAccount(fullName,phone,nationalId,passwordHash );
 
         customer = userRepository.save(customer);
 
@@ -68,11 +61,9 @@ validatePassword(password);
         auditRegistration(customer);
 
         return customer;
-        
-    }
 
-    private void validateUniqueCustomer(
-        String phone, String nationalId) {
+    }
+    private void validateUniqueCustomer(String phone, String nationalId) {
 
     if (userRepository.existsByPhone(phone)) {
         throw new DuplicateAccountException(
@@ -103,10 +94,9 @@ validatePassword(password);
                 "{\"verificationLevel\":\"BASIC\",\"status\":\"ACTIVE\"}"
         );
     }
-   
+
 @Transactional
-public UserAccount verifyCustomer(
-        Long customerId, Long adminId) {
+ public UserAccount verifyCustomer(Long customerId, Long adminId) {
 
     validateAdminActor(adminId);
 
