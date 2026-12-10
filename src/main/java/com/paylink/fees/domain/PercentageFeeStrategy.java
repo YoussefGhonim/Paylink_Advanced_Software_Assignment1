@@ -1,7 +1,6 @@
 package com.paylink.fees.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 
 /**
  * A percentage of the amount with a minimum fee
@@ -11,7 +10,7 @@ public class PercentageFeeStrategy implements FeeStrategy {
 
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
-    private final BigDecimal percentage;
+    private final BigDecimal rate;
     private final BigDecimal minimumFee;
 
     public PercentageFeeStrategy(BigDecimal percentage, BigDecimal minimumFee) {
@@ -21,27 +20,17 @@ public class PercentageFeeStrategy implements FeeStrategy {
                     "Percentage must be positive");
         }
 
-        if (minimumFee == null || minimumFee.signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Minimum fee cannot be negative");
-        }
-
-        this.percentage = percentage;
-        this.minimumFee = minimumFee.setScale(2, RoundingMode.HALF_UP);
+        // 1.5 (percent) is stored as the rate 0.015
+        this.rate = percentage.divide(ONE_HUNDRED);
+        this.minimumFee = MoneyRules.requireNonNegativeFee(minimumFee, "Minimum fee");
     }
 
     @Override
     public BigDecimal calculate(BigDecimal amount) {
 
-        if (amount == null || amount.signum() <= 0) {
-            throw new IllegalArgumentException(
-                    "Amount must be positive");
-        }
+        MoneyRules.requirePositiveAmount(amount);
 
-        BigDecimal fee = amount
-                .multiply(percentage)
-                .divide(ONE_HUNDRED)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal fee = MoneyRules.toMoney(amount.multiply(rate));
 
         return fee.max(minimumFee);
     }

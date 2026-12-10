@@ -1,7 +1,6 @@
 package com.paylink.fees.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 
 /**
@@ -32,15 +31,10 @@ public class Promotion {
                     "Promotion must end on or after its start date");
         }
 
-        if (feeOverride == null || feeOverride.signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Promotion fee cannot be negative");
-        }
-
         this.billerCode = billerCode;
         this.startDate = startDate;
         this.endDate = endDate;
-        this.feeOverride = feeOverride.setScale(2, RoundingMode.HALF_UP);
+        this.feeOverride = MoneyRules.requireNonNegativeFee(feeOverride, "Promotion fee");
     }
 
     public boolean appliesTo(String billerCode, LocalDate date) {

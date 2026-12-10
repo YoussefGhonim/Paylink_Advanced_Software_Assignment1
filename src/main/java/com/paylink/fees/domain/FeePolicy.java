@@ -17,14 +17,18 @@ public class FeePolicy {
             LocalDate date,
             List<Promotion> promotions) {
 
-        BigDecimal normalFee = strategy.calculate(amount);
-
-        for (Promotion promotion : promotions) {
-            if (promotion.appliesTo(billerCode, date)) {
-                return promotion.getFeeOverride();
-            }
+        if (strategy == null || date == null || promotions == null) {
+            throw new IllegalArgumentException(
+                    "Strategy, date and promotions are required");
         }
 
-        return normalFee;
+        // Always validate the amount, even when a promotion applies
+        BigDecimal normalFee = strategy.calculate(amount);
+
+        return promotions.stream()
+                .filter(promotion -> promotion.appliesTo(billerCode, date))
+                .findFirst()
+                .map(Promotion::getFeeOverride)
+                .orElse(normalFee);
     }
 }

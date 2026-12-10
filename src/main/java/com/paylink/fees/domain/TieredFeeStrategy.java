@@ -1,7 +1,6 @@
 package com.paylink.fees.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 
 /**
  * One fee up to a threshold and another fee above it
@@ -23,29 +22,20 @@ public class TieredFeeStrategy implements FeeStrategy {
                     "Threshold must be positive");
         }
 
-        if (feeUpToThreshold == null || feeUpToThreshold.signum() < 0
-                || feeAboveThreshold == null || feeAboveThreshold.signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Tier fees cannot be negative");
-        }
-
         this.threshold = threshold;
-        this.feeUpToThreshold = feeUpToThreshold.setScale(2, RoundingMode.HALF_UP);
-        this.feeAboveThreshold = feeAboveThreshold.setScale(2, RoundingMode.HALF_UP);
+        this.feeUpToThreshold =
+                MoneyRules.requireNonNegativeFee(feeUpToThreshold, "Fee up to threshold");
+        this.feeAboveThreshold =
+                MoneyRules.requireNonNegativeFee(feeAboveThreshold, "Fee above threshold");
     }
 
     @Override
     public BigDecimal calculate(BigDecimal amount) {
 
-        if (amount == null || amount.signum() <= 0) {
-            throw new IllegalArgumentException(
-                    "Amount must be positive");
-        }
+        MoneyRules.requirePositiveAmount(amount);
 
-        if (amount.compareTo(threshold) <= 0) {
-            return feeUpToThreshold;
-        }
+        boolean upToThreshold = amount.compareTo(threshold) <= 0;
 
-        return feeAboveThreshold;
+        return upToThreshold ? feeUpToThreshold : feeAboveThreshold;
     }
 }
