@@ -58,18 +58,50 @@ public class BillerService {
     }
 
     BillerService(Biller biller, String name, BigDecimal minAmount, BigDecimal maxAmount) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (biller == null) {
+            throw new IllegalArgumentException("Biller is required");
+        }
+
+        this.biller = biller;
+        this.status = CatalogStatus.ACTIVE;
+        edit(name, minAmount, maxAmount);
     }
 
     /** Admin changes the service's name or amount limits (FR-6). */
     public void edit(String name, BigDecimal minAmount, BigDecimal maxAmount) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Service name is required");
+        }
+
+        if (minAmount == null || maxAmount == null || minAmount.signum() <= 0) {
+            throw new IllegalArgumentException("Service amount limits must be positive");
+        }
+
+        if (maxAmount.compareTo(minAmount) < 0) {
+            throw new IllegalArgumentException("Maximum amount cannot be below minimum amount");
+        }
+
+        this.name = name.trim();
+        this.minAmount = minAmount;
+        this.maxAmount = maxAmount;
     }
 
     /** Adds a field the customer fills in, for example the meter number. */
     public ServiceInputField addInputField(
             String fieldName, String label, boolean required, String validationRegex) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        boolean alreadyThere = inputFields.stream()
+                .anyMatch(field -> field.getFieldName().equals(fieldName));
+
+        if (alreadyThere) {
+            throw new IllegalArgumentException("Field " + fieldName + " already exists");
+        }
+
+        ServiceInputField field = new ServiceInputField(this, fieldName, label, required, validationRegex);
+        inputFields.add(field);
+        return field;
     }
 
     /**
@@ -77,29 +109,40 @@ public class BillerService {
      * Returns one message per problem; an empty list means the input is fine.
      */
     public List<String> validateInput(Map<String, String> input) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        Map<String, String> values = input == null ? Map.of() : input;
+        List<String> problems = new ArrayList<>();
+
+        for (ServiceInputField field : inputFields) {
+            field.check(values.get(field.getFieldName())).ifPresent(problems::add);
+        }
+
+        return problems;
     }
 
     /** True when the bill amount is inside this service's limits. */
     public boolean acceptsAmount(BigDecimal amount) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        return amount != null
+                && amount.compareTo(minAmount) >= 0
+                && amount.compareTo(maxAmount) <= 0;
     }
 
     /** Customers can see and pay a service only while it and its biller are active. */
     public boolean isAvailable() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return isActive() && biller.isActive();
     }
 
     public void disable() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.status = CatalogStatus.DISABLED;
     }
 
     public void enable() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.status = CatalogStatus.ACTIVE;
     }
 
     public boolean isActive() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return status == CatalogStatus.ACTIVE;
     }
 
     public Long getId() {

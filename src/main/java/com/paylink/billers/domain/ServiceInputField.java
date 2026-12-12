@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * One value the customer types for a service, for example the meter number
@@ -49,12 +50,43 @@ public class ServiceInputField {
 
     ServiceInputField(
             BillerService service, String fieldName, String label, boolean required, String validationRegex) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (fieldName == null || !FIELD_NAME_FORMAT.matcher(fieldName).matches()) {
+            throw new IllegalArgumentException(
+                    "Field name must be lower case letters, digits or _ (for example meter_number)");
+        }
+
+        if (label == null || label.isBlank()) {
+            throw new IllegalArgumentException("Field label is required");
+        }
+
+        if (validationRegex != null) {
+            try {
+                Pattern.compile(validationRegex);
+            } catch (PatternSyntaxException e) {
+                throw new IllegalArgumentException("Field " + fieldName + " has an invalid format rule", e);
+            }
+        }
+
+        this.service = service;
+        this.fieldName = fieldName;
+        this.label = label.trim();
+        this.required = required;
+        this.validationRegex = validationRegex;
     }
 
     /** Returns a problem message, or nothing when the value is acceptable. */
     public Optional<String> check(String value) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (value == null || value.isBlank()) {
+            return required ? Optional.of(label + " is required") : Optional.empty();
+        }
+
+        if (validationRegex != null && !value.trim().matches(validationRegex)) {
+            return Optional.of(label + " has the wrong format");
+        }
+
+        return Optional.empty();
     }
 
     public Long getId() {

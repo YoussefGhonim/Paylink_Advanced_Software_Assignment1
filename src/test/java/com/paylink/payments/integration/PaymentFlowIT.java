@@ -10,7 +10,6 @@ import com.paylink.fees.infrastructure.FeeRuleRepository;
 import com.paylink.payments.application.PayCommand;
 import com.paylink.payments.application.PaymentResult;
 import com.paylink.payments.application.PaymentService;
-import com.paylink.payments.application.port.BillerCatalog;
 import com.paylink.payments.application.port.BillerGateway;
 import com.paylink.payments.application.port.BillerResult;
 import com.paylink.payments.domain.PaymentStatus;
@@ -28,7 +27,6 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,19 +56,12 @@ class PaymentFlowIT {
             new AtomicReference<>(BillerResult.success("ELC-IT"));
 
     /**
-     * Test billers until Member 3's are ready. If Member 3 later adds a
-     * @Primary biller too, remove these two beans.
+     * Test biller gateway until Member 3's integrations are ready. The
+     * catalog is real now: test service 9001 comes from the test data in
+     * src/test/resources/db/testdata (Member 3).
      */
     @TestConfiguration
     static class TestBillers {
-
-        @Bean
-        @Primary
-        BillerCatalog testBillerCatalog() {
-            return serviceId -> SERVICE.equals(serviceId)
-                    ? Optional.of("ELECTROCO")
-                    : Optional.empty();
-        }
 
         @Bean
         @Primary

@@ -58,29 +58,51 @@ public class Biller {
     }
 
     public Biller(String code, String name, BillerCategory category, BillerProtocol protocol) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (code == null || !CODE_FORMAT.matcher(code).matches()) {
+            throw new IllegalArgumentException(
+                    "Biller code must be 2 to 30 capital letters, digits or _ (for example ELECTROCO)");
+        }
+
+        this.code = code;
+        this.status = CatalogStatus.ACTIVE;
+        edit(name, category, protocol);
     }
 
     /** Admin changes the biller's details (FR-6). The code never changes. */
     public void edit(String name, BillerCategory category, BillerProtocol protocol) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Biller name is required");
+        }
+
+        if (category == null || protocol == null) {
+            throw new IllegalArgumentException("Biller category and protocol are required");
+        }
+
+        this.name = name.trim();
+        this.category = category;
+        this.protocol = protocol;
     }
 
     /** Adds a service this biller offers, for example "Home electricity bill". */
     public BillerService addService(String serviceName, BigDecimal minAmount, BigDecimal maxAmount) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        BillerService service = new BillerService(this, serviceName, minAmount, maxAmount);
+        services.add(service);
+        return service;
     }
 
     public void disable() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.status = CatalogStatus.DISABLED;
     }
 
     public void enable() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.status = CatalogStatus.ACTIVE;
     }
 
     public boolean isActive() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return status == CatalogStatus.ACTIVE;
     }
 
     public Long getId() {

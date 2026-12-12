@@ -25,6 +25,6 @@ public class DatabaseBillerCatalog implements BillerCatalog {
 
     @Override
     public Optional<String> findBillerCode(Long serviceId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return catalogService.billerCodeOf(serviceId);
     }
 }
