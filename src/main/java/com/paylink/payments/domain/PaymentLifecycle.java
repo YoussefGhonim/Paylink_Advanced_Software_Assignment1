@@ -5,18 +5,20 @@ import java.util.List;
 
 /**
  * Enforces the allowed payment state transitions (FR-11).
+ * The current state object decides which actions are allowed;
+ * this class only records the transitions.
  */
 public class PaymentLifecycle {
 
-    private PaymentStatus status;
+    private PaymentState state;
     private final List<PaymentTransition> transitions = new ArrayList<>();
 
-    private PaymentLifecycle(PaymentStatus status) {
-        this.status = status;
+    private PaymentLifecycle(PaymentState state) {
+        this.state = state;
     }
 
     public static PaymentLifecycle start() {
-        return new PaymentLifecycle(PaymentStatus.INITIATED);
+        return new PaymentLifecycle(new InitiatedState());
     }
 
     public static PaymentLifecycle resume(PaymentStatus status) {
@@ -25,17 +27,15 @@ public class PaymentLifecycle {
             throw new IllegalArgumentException("Status is required");
         }
 
-        return new PaymentLifecycle(status);
+        return new PaymentLifecycle(PaymentState.of(status));
     }
 
     public PaymentStatus getStatus() {
-        return status;
+        return state.status();
     }
 
     public boolean isFinal() {
-        return status == PaymentStatus.COMPLETED
-                || status == PaymentStatus.REJECTED
-                || status == PaymentStatus.REFUNDED;
+        return state.isFinal();
     }
 
     public List<PaymentTransition> getTransitions() {
@@ -43,72 +43,33 @@ public class PaymentLifecycle {
     }
 
     public void holdFunds() {
-
-        if (status != PaymentStatus.INITIATED) {
-            throw new InvalidPaymentTransitionException(status, "hold funds for");
-        }
-
-        moveTo(PaymentStatus.FUNDS_HELD, "Funds held");
+        moveTo(state.holdFunds(), "Funds held");
     }
 
     public void reject(String reason) {
-
         requireReason(reason);
-
-        if (status != PaymentStatus.INITIATED) {
-            throw new InvalidPaymentTransitionException(status, "reject");
-        }
-
-        moveTo(PaymentStatus.REJECTED, reason);
+        moveTo(state.reject(), reason);
     }
 
     public void sendToBiller() {
-
-        if (status != PaymentStatus.FUNDS_HELD) {
-            throw new InvalidPaymentTransitionException(status, "send to biller");
-        }
-
-        moveTo(PaymentStatus.SENT_TO_BILLER, "Sent to biller");
+        moveTo(state.sendToBiller(), "Sent to biller");
     }
 
     public void complete() {
-
-        if (status != PaymentStatus.SENT_TO_BILLER
-                && status != PaymentStatus.UNKNOWN) {
-            throw new InvalidPaymentTransitionException(status, "complete");
-        }
-
-        moveTo(PaymentStatus.COMPLETED, "Biller confirmed payment");
+        moveTo(state.complete(), "Biller confirmed payment");
     }
 
     public void fail(String reason) {
-
         requireReason(reason);
-
-        if (status != PaymentStatus.SENT_TO_BILLER
-                && status != PaymentStatus.UNKNOWN) {
-            throw new InvalidPaymentTransitionException(status, "fail");
-        }
-
-        moveTo(PaymentStatus.FAILED, reason);
+        moveTo(state.fail(), reason);
     }
 
     public void markUnknown() {
-
-        if (status != PaymentStatus.SENT_TO_BILLER) {
-            throw new InvalidPaymentTransitionException(status, "mark as unknown");
-        }
-
-        moveTo(PaymentStatus.UNKNOWN, "No answer from biller before timeout");
+        moveTo(state.markUnknown(), "No answer from biller before timeout");
     }
 
     public void refund() {
-
-        if (status != PaymentStatus.FAILED) {
-            throw new InvalidPaymentTransitionException(status, "refund");
-        }
-
-        moveTo(PaymentStatus.REFUNDED, "Hold released");
+        moveTo(state.refund(), "Hold released");
     }
 
     private void requireReason(String reason) {
@@ -118,9 +79,9 @@ public class PaymentLifecycle {
         }
     }
 
-    private void moveTo(PaymentStatus next, String reason) {
+    private void moveTo(PaymentState next, String reason) {
 
-        transitions.add(new PaymentTransition(status, next, reason));
-        status = next;
+        transitions.add(new PaymentTransition(state.status(), next.status(), reason));
+        state = next;
     }
 }
