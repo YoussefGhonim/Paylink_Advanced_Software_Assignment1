@@ -1,9 +1,7 @@
 package com.paylink.billers.application;
 
-import com.paylink.billers.domain.Biller;
 import com.paylink.billers.domain.BillerService;
 import com.paylink.billers.domain.CatalogStatus;
-import com.paylink.billers.domain.ServiceInputField;
 import com.paylink.billers.infrastructure.BillerRepository;
 import com.paylink.billers.infrastructure.BillerServiceRepository;
 
@@ -33,7 +31,7 @@ public class CatalogService {
     public List<BillerView> customerCatalog() {
 
         return billerRepository.findByStatusOrderByNameAsc(CatalogStatus.ACTIVE).stream()
-                .map(this::toView)
+                .map(BillerView::withActiveServices)
                 .filter(biller -> !biller.services().isEmpty())
                 .toList();
     }
@@ -52,31 +50,5 @@ public class CatalogService {
         return serviceRepository.findById(serviceId)
                 .filter(BillerService::isAvailable)
                 .map(service -> service.getBiller().getCode());
-    }
-
-    private BillerView toView(Biller biller) {
-
-        List<ServiceView> services = biller.getServices().stream()
-                .filter(BillerService::isActive)
-                .map(this::toView)
-                .toList();
-
-        return new BillerView(biller.getCode(), biller.getName(), biller.getCategory(), services);
-    }
-
-    private ServiceView toView(BillerService service) {
-
-        List<InputFieldView> fields = service.getInputFields().stream()
-                .map(this::toView)
-                .toList();
-
-        return new ServiceView(
-                service.getId(), service.getName(), service.getMinAmount(), service.getMaxAmount(), fields);
-    }
-
-    private InputFieldView toView(ServiceInputField field) {
-
-        return new InputFieldView(
-                field.getFieldName(), field.getLabel(), field.isRequired(), field.getValidationRegex());
     }
 }

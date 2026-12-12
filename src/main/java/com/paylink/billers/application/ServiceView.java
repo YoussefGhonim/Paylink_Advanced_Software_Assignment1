@@ -1,5 +1,7 @@
 package com.paylink.billers.application;
 
+import com.paylink.billers.domain.BillerService;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -10,4 +12,14 @@ public record ServiceView(
         BigDecimal minAmount,
         BigDecimal maxAmount,
         List<InputFieldView> inputFields) {
+
+    static ServiceView from(BillerService service) {
+
+        List<InputFieldView> fields = service.getInputFields().stream()
+                .map(InputFieldView::from)
+                .toList();
+
+        return new ServiceView(
+                service.getId(), service.getName(), service.getMinAmount(), service.getMaxAmount(), fields);
+    }
 }
