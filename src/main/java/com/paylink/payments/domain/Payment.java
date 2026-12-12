@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * A bill payment saved in the database (table payments).
@@ -152,96 +153,45 @@ public class Payment {
     // ---------- state changes (each goes through the State pattern) ----------
 
     public void holdFunds() {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.holdFunds();
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(PaymentLifecycle::holdFunds);
     }
 
     public void reject(String reason) {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.reject(reason);
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(lifecycle -> lifecycle.reject(reason));
         failureReason = reason;
     }
 
     public void sendToBiller() {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.sendToBiller();
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(PaymentLifecycle::sendToBiller);
     }
 
     public void complete(String billerReference) {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.complete();
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(PaymentLifecycle::complete);
         this.billerReference = billerReference;
     }
 
     public void fail(String reason) {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.fail(reason);
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(lifecycle -> lifecycle.fail(reason));
         failureReason = reason;
     }
 
     public void markUnknown() {
-
-        PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.markUnknown();
-
-        for (PaymentTransition transition : lifecycle.getTransitions()) {
-            events.add(new PaymentEvent(
-                    this, transition.from(), transition.to(), transition.reason()));
-        }
-
-        status = lifecycle.getStatus();
-        updatedAt = LocalDateTime.now();
+        changeState(PaymentLifecycle::markUnknown);
     }
 
     public void refund() {
+        changeState(PaymentLifecycle::refund);
+    }
+
+    /**
+     * Runs one action on the State pattern and records the result.
+     * If the action is not allowed, PaymentLifecycle throws and
+     * nothing here is changed (no event, same status).
+     */
+    private void changeState(Consumer<PaymentLifecycle> action) {
 
         PaymentLifecycle lifecycle = PaymentLifecycle.resume(status);
-        lifecycle.refund();
+        action.accept(lifecycle);
 
         for (PaymentTransition transition : lifecycle.getTransitions()) {
             events.add(new PaymentEvent(
