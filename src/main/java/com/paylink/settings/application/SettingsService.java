@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,8 +28,57 @@ public class SettingsService {
 
     @Transactional(readOnly = true)
     public FraudLimits fraudLimits() {
+        return limitsFrom(loadAll());
+    }
 
-        Map<String, String> settings = loadAll();
+    @Transactional(readOnly = true)
+    public BigDecimal agentCommissionRate() {
+        return decimal(loadAll(), SettingKey.AGENT_COMMISSION_RATE);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SystemSetting> allSettings() {
+        return repository.findAll();
+    }
+
+    /**
+     * Changes one setting. The new value is checked together with all the
+     * others first, so an admin cannot save limits that make no sense
+     * (for example a basic daily limit above the verified one).
+     */
+    @Transactional
+    public SystemSetting updateSetting(String key, String value, Long adminId) {
+
+        SettingKey settingKey = SettingKey.fromKey(key);
+
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("A value is required");
+        }
+
+        Map<String, String> candidate = loadAll();
+        candidate.put(settingKey.key(), value.trim());
+
+        try {
+            limitsFrom(candidate);
+
+            BigDecimal rate = decimal(candidate, SettingKey.AGENT_COMMISSION_RATE);
+
+            if (rate.signum() < 0 || rate.compareTo(BigDecimal.ONE) > 0) {
+                throw new IllegalArgumentException("Agent commission rate must be between 0 and 1");
+            }
+        } catch (IllegalStateException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
+
+        SystemSetting setting = repository.findById(settingKey.key())
+                .orElseThrow(() -> new IllegalStateException("Missing setting: " + settingKey.key()));
+
+        setting.changeValue(value.trim(), adminId);
+
+        return repository.save(setting);
+    }
+
+    private FraudLimits limitsFrom(Map<String, String> settings) {
 
         return new FraudLimits(
                 decimal(settings, SettingKey.PAYMENT_MIN_AMOUNT),
@@ -38,11 +88,6 @@ public class SettingsService {
                 integer(settings, SettingKey.VELOCITY_MAX_PAYMENTS),
                 integer(settings, SettingKey.VELOCITY_WINDOW_SECONDS),
                 integer(settings, SettingKey.VELOCITY_SUSPENSION_MINUTES));
-    }
-
-    @Transactional(readOnly = true)
-    public BigDecimal agentCommissionRate() {
-        return decimal(loadAll(), SettingKey.AGENT_COMMISSION_RATE);
     }
 
     private Map<String, String> loadAll() {

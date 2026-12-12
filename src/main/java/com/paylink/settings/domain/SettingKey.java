@@ -24,4 +24,16 @@ public enum SettingKey {
     public String key() {
         return key;
     }
+
+    /** The SettingKey for a text key, for example "limit.daily.basic". */
+    public static SettingKey fromKey(String key) {
+
+        for (SettingKey settingKey : values()) {
+            if (settingKey.key.equals(key)) {
+                return settingKey;
+            }
+        }
+
+        throw new IllegalArgumentException("Unknown setting: " + key);
+    }
 }
