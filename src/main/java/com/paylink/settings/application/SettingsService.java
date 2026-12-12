@@ -1,6 +1,7 @@
 package com.paylink.settings.application;
 
 import com.paylink.fraud.domain.FraudLimits;
+import com.paylink.settings.domain.SettingKey;
 import com.paylink.settings.domain.SystemSetting;
 import com.paylink.settings.infrastructure.SystemSettingRepository;
 
@@ -30,18 +31,18 @@ public class SettingsService {
         Map<String, String> settings = loadAll();
 
         return new FraudLimits(
-                decimal(settings, "payment.min_amount"),
-                decimal(settings, "payment.max_amount"),
-                decimal(settings, "limit.daily.basic"),
-                decimal(settings, "limit.daily.verified"),
-                integer(settings, "velocity.max_payments"),
-                integer(settings, "velocity.window_seconds"),
-                integer(settings, "velocity.suspension_minutes"));
+                decimal(settings, SettingKey.PAYMENT_MIN_AMOUNT),
+                decimal(settings, SettingKey.PAYMENT_MAX_AMOUNT),
+                decimal(settings, SettingKey.DAILY_LIMIT_BASIC),
+                decimal(settings, SettingKey.DAILY_LIMIT_VERIFIED),
+                integer(settings, SettingKey.VELOCITY_MAX_PAYMENTS),
+                integer(settings, SettingKey.VELOCITY_WINDOW_SECONDS),
+                integer(settings, SettingKey.VELOCITY_SUSPENSION_MINUTES));
     }
 
     @Transactional(readOnly = true)
     public BigDecimal agentCommissionRate() {
-        return decimal(loadAll(), "commission.agent_rate");
+        return decimal(loadAll(), SettingKey.AGENT_COMMISSION_RATE);
     }
 
     private Map<String, String> loadAll() {
@@ -55,18 +56,18 @@ public class SettingsService {
         return settings;
     }
 
-    private String require(Map<String, String> settings, String key) {
+    private String require(Map<String, String> settings, SettingKey key) {
 
-        String value = settings.get(key);
+        String value = settings.get(key.key());
 
         if (value == null) {
-            throw new IllegalStateException("Missing setting: " + key);
+            throw new IllegalStateException("Missing setting: " + key.key());
         }
 
         return value.trim();
     }
 
-    private BigDecimal decimal(Map<String, String> settings, String key) {
+    private BigDecimal decimal(Map<String, String> settings, SettingKey key) {
 
         String value = require(settings, key);
 
@@ -74,11 +75,11 @@ public class SettingsService {
             return new BigDecimal(value);
         } catch (NumberFormatException e) {
             throw new IllegalStateException(
-                    "Setting " + key + " is not a valid number: " + value);
+                    "Setting " + key.key() + " is not a valid number: " + value);
         }
     }
 
-    private int integer(Map<String, String> settings, String key) {
+    private int integer(Map<String, String> settings, SettingKey key) {
 
         String value = require(settings, key);
 
@@ -86,7 +87,7 @@ public class SettingsService {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             throw new IllegalStateException(
-                    "Setting " + key + " is not a valid number: " + value);
+                    "Setting " + key.key() + " is not a valid number: " + value);
         }
     }
 }
