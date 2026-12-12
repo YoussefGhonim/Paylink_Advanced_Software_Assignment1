@@ -80,13 +80,7 @@ public class PaymentService {
 
     public PaymentResult pay(PayCommand command) {
 
-        if (command == null || command.customerId() == null || command.serviceId() == null
-                || command.idempotencyKey() == null || command.idempotencyKey().isBlank()
-                || command.billAmount() == null || command.billAmount().signum() <= 0) {
-            throw new IllegalArgumentException(
-                    "Customer, service, idempotency key and a positive bill amount are required");
-        }
-
+        validate(command);
         String requestHash = hash(command);
 
         // 1. Same key from the same customer = same payment (FR-10)
@@ -94,10 +88,7 @@ public class PaymentService {
                 .findByCustomerIdAndIdempotencyKey(command.customerId(), command.idempotencyKey());
 
         if (existing.isPresent()) {
-            if (!existing.get().getRequestHash().equals(requestHash)) {
-                throw new IdempotencyConflictException(command.idempotencyKey());
-            }
-            return PaymentResult.from(existing.get());
+            return repeatOf(existing.get(), command, requestHash);
         }
 
         // 2. Service and customer
@@ -108,27 +99,14 @@ public class PaymentService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Customer not found: " + command.customerId()));
 
-        // 3. Fee, locked now (A-16)
+        // 3. Fee locked now (A-16), and 4. fraud checks before saving
         LocalDateTime now = LocalDateTime.now(clock);
+        FraudLimits limits = settingsService.fraudLimits();
 
         BigDecimal fee = feeService.quoteFee(
                 command.serviceId(), billerCode, command.billAmount(), now.toLocalDate());
 
-        // 4. Fraud and limit checks (cycle 3), counted before this payment is saved
-        FraudLimits limits = settingsService.fraudLimits();
-
-        BigDecimal spentToday = paymentRepository.sumSpentSince(
-                command.customerId(), now.toLocalDate().atStartOfDay());
-
-        long recentPayments = paymentRepository.countByCustomerIdAndCreatedAtAfter(
-                command.customerId(), now.minusSeconds(limits.windowSeconds()));
-
-        FraudCheckResult check = new FraudScreening(limits).screen(new PaymentCheckRequest(
-                command.billAmount(),
-                !customer.canMakePayments(),
-                customer.verified(),
-                spentToday,
-                (int) recentPayments));
+        FraudCheckResult check = screen(command, customer, now, limits);
 
         // 5. Save the payment (Initiated)
         Payment payment = new Payment(
@@ -150,109 +128,37 @@ public class PaymentService {
             Payment first = paymentRepository
                     .findByCustomerIdAndIdempotencyKey(command.customerId(), command.idempotencyKey())
                     .orElseThrow(() -> e);
-
-            if (!first.getRequestHash().equals(requestHash)) {
-                throw new IdempotencyConflictException(command.idempotencyKey());
-            }
-            return PaymentResult.from(first);
+            return repeatOf(first, command, requestHash);
         }
 
         if (!check.approved()) {
-            payment.reject(check.reason());
-            payment = paymentRepository.save(payment);
-
             if (check.suspendAccount()) {
                 customerDirectory.suspend(
                         command.customerId(),
                         now.plusMinutes(limits.suspensionMinutes()),
                         check.reason());
             }
-
-            notifySafely(payment);
-            return PaymentResult.from(payment);
+            return reject(payment, check.reason());
         }
 
         // 6. Hold bill + fee before calling the biller
-        Long actorId = command.agentId() != null ? command.agentId() : command.customerId();
-
         boolean held = walletOperations.holdFunds(
-                customer.walletId(), payment.getId(), payment.getTotalAmount(), actorId);
+                customer.walletId(), payment.getId(), payment.getTotalAmount(), actorOf(payment));
 
         if (!held) {
-            payment.reject("Insufficient balance");
-            payment = paymentRepository.save(payment);
-            notifySafely(payment);
-            return PaymentResult.from(payment);
+            return reject(payment, "Insufficient balance");
         }
 
         payment.holdFunds();
         payment = paymentRepository.save(payment);
 
-        // 7. Send to the biller
+        // 7. Send to the biller, 8. act on the answer
         payment.sendToBiller();
         payment = paymentRepository.save(payment);
 
-        BillerResult billerResult;
+        BillerResult billerResult = callBiller(payment, billerCode);
 
-        try {
-            billerResult = billerGateway.pay(new BillerPaymentRequest(
-                    payment.getReference(),
-                    billerCode,
-                    command.serviceId(),
-                    command.inputData(),
-                    payment.getBillAmount()));
-        } catch (RuntimeException e) {
-            // We cannot know if the biller received it: treat as no answer
-            LOG.warn("Biller call failed for payment {}: {}", payment.getReference(), e.getMessage());
-            billerResult = BillerResult.timeout();
-        }
-
-        if (billerResult == null) {
-            billerResult = BillerResult.timeout();
-        }
-
-        // 8. Act on the biller's answer
-        if (billerResult.outcome() == BillerOutcome.SUCCESS) {
-
-            Long agentWalletId = null;
-
-            if (payment.getAgentId() != null) {
-                agentWalletId = customerDirectory.find(payment.getAgentId())
-                        .orElseThrow(() -> new IllegalStateException("Agent not found"))
-                        .walletId();
-            }
-
-            walletOperations.settle(
-                    payment.getId(),
-                    payment.getWalletId(),
-                    agentWalletId,
-                    payment.getBillAmount(),
-                    payment.getFeeAmount(),
-                    settingsService.agentCommissionRate(),
-                    actorId);
-
-            payment.complete(billerResult.billerReference());
-
-        } else if (billerResult.outcome() == BillerOutcome.REFUSED) {
-
-            String reason = billerResult.message() != null
-                    ? billerResult.message()
-                    : "Refused by biller";
-
-            payment.fail(reason);
-            walletOperations.releaseFunds(payment.getWalletId(), payment.getId(), actorId);
-            payment.refund();
-
-        } else if (billerResult.outcome() == BillerOutcome.TIMEOUT) {
-
-            payment.markUnknown();
-        }
-        // PENDING: stays SentToBiller until the callback arrives (A-20)
-
-        payment = paymentRepository.save(payment);
-
-        notifySafely(payment);
-        return PaymentResult.from(payment);
+        return finish(applyBillerResult(payment, billerResult));
     }
 
     /**
@@ -273,50 +179,136 @@ public class PaymentService {
             return PaymentResult.from(payment);
         }
 
-        Long actorId = payment.getAgentId() != null ? payment.getAgentId() : payment.getCustomerId();
+        boolean conclusive = result.outcome() == BillerOutcome.SUCCESS
+                || result.outcome() == BillerOutcome.REFUSED;
+        boolean firstTimeout = result.outcome() == BillerOutcome.TIMEOUT
+                && status == PaymentStatus.SENT_TO_BILLER;
 
-        if (result.outcome() == BillerOutcome.SUCCESS) {
-
-            Long agentWalletId = null;
-
-            if (payment.getAgentId() != null) {
-                agentWalletId = customerDirectory.find(payment.getAgentId())
-                        .orElseThrow(() -> new IllegalStateException("Agent not found"))
-                        .walletId();
-            }
-
-            walletOperations.settle(
-                    payment.getId(),
-                    payment.getWalletId(),
-                    agentWalletId,
-                    payment.getBillAmount(),
-                    payment.getFeeAmount(),
-                    settingsService.agentCommissionRate(),
-                    actorId);
-
-            payment.complete(result.billerReference());
-
-        } else if (result.outcome() == BillerOutcome.REFUSED) {
-
-            String reason = result.message() != null ? result.message() : "Refused by biller";
-
-            payment.fail(reason);
-            walletOperations.releaseFunds(payment.getWalletId(), payment.getId(), actorId);
-            payment.refund();
-
-        } else if (result.outcome() == BillerOutcome.TIMEOUT && status == PaymentStatus.SENT_TO_BILLER) {
-
-            payment.markUnknown();
-
-        } else {
-            // still no conclusive answer: nothing changes, money stays held
+        // Still no conclusive answer: nothing changes, money stays held
+        if (!conclusive && !firstTimeout) {
             return PaymentResult.from(payment);
         }
 
-        payment = paymentRepository.save(payment);
+        return finish(applyBillerResult(payment, result));
+    }
 
-        notifySafely(payment);
-        return PaymentResult.from(payment);
+    // ---------- the steps ----------
+
+    private static void validate(PayCommand command) {
+
+        if (command == null || command.customerId() == null || command.serviceId() == null
+                || command.idempotencyKey() == null || command.idempotencyKey().isBlank()
+                || command.billAmount() == null || command.billAmount().signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Customer, service, idempotency key and a positive bill amount are required");
+        }
+    }
+
+    /** The first result for a repeated request, or a conflict if the data differs (A-05). */
+    private static PaymentResult repeatOf(Payment first, PayCommand command, String requestHash) {
+
+        if (!first.getRequestHash().equals(requestHash)) {
+            throw new IdempotencyConflictException(command.idempotencyKey());
+        }
+
+        return PaymentResult.from(first);
+    }
+
+    /** Fraud and limit checks (cycle 3), counted before this payment is saved. */
+    private FraudCheckResult screen(
+            PayCommand command,
+            CustomerInfo customer,
+            LocalDateTime now,
+            FraudLimits limits) {
+
+        BigDecimal spentToday = paymentRepository.sumSpentSince(
+                command.customerId(), now.toLocalDate().atStartOfDay());
+
+        long recentPayments = paymentRepository.countByCustomerIdAndCreatedAtAfter(
+                command.customerId(), now.minusSeconds(limits.windowSeconds()));
+
+        return new FraudScreening(limits).screen(new PaymentCheckRequest(
+                command.billAmount(),
+                !customer.canMakePayments(),
+                customer.verified(),
+                spentToday,
+                (int) recentPayments));
+    }
+
+    private PaymentResult reject(Payment payment, String reason) {
+        payment.reject(reason);
+        return finish(payment);
+    }
+
+    private BillerResult callBiller(Payment payment, String billerCode) {
+
+        try {
+            BillerResult result = billerGateway.pay(new BillerPaymentRequest(
+                    payment.getReference(),
+                    billerCode,
+                    payment.getServiceId(),
+                    payment.getInputData(),
+                    payment.getBillAmount()));
+
+            return result != null ? result : BillerResult.timeout();
+
+        } catch (RuntimeException e) {
+            // We cannot know if the biller received it: treat as no answer
+            LOG.warn("Biller call failed for payment {}: {}", payment.getReference(), e.getMessage());
+            return BillerResult.timeout();
+        }
+    }
+
+    /** Shared by pay() and handleBillerResult(): settle, refund or wait. */
+    private Payment applyBillerResult(Payment payment, BillerResult result) {
+
+        switch (result.outcome()) {
+            case SUCCESS -> {
+                walletOperations.settle(
+                        payment.getId(),
+                        payment.getWalletId(),
+                        agentWalletOf(payment),
+                        payment.getBillAmount(),
+                        payment.getFeeAmount(),
+                        settingsService.agentCommissionRate(),
+                        actorOf(payment));
+                payment.complete(result.billerReference());
+            }
+            case REFUSED -> {
+                payment.fail(result.message() != null ? result.message() : "Refused by biller");
+                walletOperations.releaseFunds(payment.getWalletId(), payment.getId(), actorOf(payment));
+                payment.refund();
+            }
+            case TIMEOUT -> payment.markUnknown();
+            case PENDING -> {
+                // stays SentToBiller until the callback arrives (A-20)
+            }
+        }
+
+        return payment;
+    }
+
+    /** Saves the payment, tells the customer, and builds the answer. */
+    private PaymentResult finish(Payment payment) {
+
+        Payment saved = paymentRepository.save(payment);
+        notifySafely(saved);
+        return PaymentResult.from(saved);
+    }
+
+    private Long actorOf(Payment payment) {
+        return payment.getAgentId() != null ? payment.getAgentId() : payment.getCustomerId();
+    }
+
+    private Long agentWalletOf(Payment payment) {
+
+        if (payment.getAgentId() == null) {
+            return null;
+        }
+
+        return customerDirectory.find(payment.getAgentId())
+                .orElseThrow(() -> new IllegalStateException("Agent not found: " + payment.getAgentId()))
+                .walletId();
     }
 
     private void notifySafely(Payment payment) {
