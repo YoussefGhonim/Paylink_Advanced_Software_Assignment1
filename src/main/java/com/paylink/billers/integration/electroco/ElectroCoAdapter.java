@@ -1,6 +1,8 @@
 package com.paylink.billers.integration.electroco;
 
 import com.paylink.billers.integration.BillerAdapter;
+import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.InputData;
 import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 
@@ -29,6 +31,28 @@ public class ElectroCoAdapter implements BillerAdapter {
 
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String meterNumber = InputData.parse(request.inputData()).get("meter_number");
+
+        if (meterNumber == null || meterNumber.isBlank()) {
+            return BillerResult.refused("Meter number is missing");
+        }
+
+        ElectroCoPayAnswer answer;
+        try {
+            answer = api.pay(new ElectroCoPayCall(meterNumber, request.billAmount(), request.paymentReference()));
+        } catch (BillerTimeoutException e) {
+            return BillerResult.timeout();
+        }
+
+        if (answer == null) {
+            return BillerResult.timeout();
+        }
+
+        return switch (String.valueOf(answer.status())) {
+            case "PAID" -> BillerResult.success(answer.receiptNumber());
+            case "REJECTED" -> BillerResult.refused("ElectroCo refused: " + answer.errorCode());
+            default -> BillerResult.timeout();
+        };
     }
 }

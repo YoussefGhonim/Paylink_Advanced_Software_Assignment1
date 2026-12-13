@@ -1,10 +1,17 @@
 package com.paylink.billers.integration.aquaco;
 
 import com.paylink.billers.integration.BillerAdapter;
+import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.InputData;
+import com.paylink.billers.mock.aquaco.SoapXml;
 import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 
 import org.springframework.stereotype.Component;
+import org.w3c.dom.Element;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Adapter for AquaCo (SOAP-style XML). AquaCo uses its own field names
@@ -31,6 +38,36 @@ public class AquaCoAdapter implements BillerAdapter {
 
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String account = InputData.parse(request.inputData()).get("account_number");
+
+        if (account == null || account.isBlank()) {
+            return BillerResult.refused("Account number is missing");
+        }
+
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("AccountNo", account);
+        fields.put("PaidAmt", request.billAmount().toPlainString());
+        fields.put("TxnRef", request.paymentReference());
+
+        Element answer;
+        try {
+            answer = SoapXml.readBody(api.send(SoapXml.envelope("PayBillRequest", fields)));
+        } catch (BillerTimeoutException | IllegalArgumentException e) {
+            // no answer, or an answer we cannot read: we do not know if it was paid
+            return BillerResult.timeout();
+        }
+
+        String code = SoapXml.text(answer, "ResultCode");
+
+        if (code == null) {
+            return BillerResult.timeout();
+        }
+
+        if (PAID.equals(code)) {
+            return BillerResult.success(SoapXml.text(answer, "ReceiptNo"));
+        }
+
+        return BillerResult.refused("AquaCo refused (" + code + "): " + SoapXml.text(answer, "ResultDesc"));
     }
 }

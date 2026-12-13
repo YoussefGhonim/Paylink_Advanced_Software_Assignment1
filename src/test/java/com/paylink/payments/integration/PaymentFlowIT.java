@@ -5,12 +5,13 @@ import com.paylink.accounts.application.WalletBalance;
 import com.paylink.accounts.application.WalletService;
 import com.paylink.accounts.domain.UserAccount;
 import com.paylink.accounts.infrastructure.WalletRepository;
+import com.paylink.billers.integration.BillerAdapter;
 import com.paylink.fees.domain.FeeRule;
 import com.paylink.fees.infrastructure.FeeRuleRepository;
 import com.paylink.payments.application.PayCommand;
 import com.paylink.payments.application.PaymentResult;
 import com.paylink.payments.application.PaymentService;
-import com.paylink.payments.application.port.BillerGateway;
+import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 import com.paylink.payments.domain.PaymentStatus;
 
@@ -21,7 +22,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -56,17 +56,28 @@ class PaymentFlowIT {
             new AtomicReference<>(BillerResult.success("ELC-IT"));
 
     /**
-     * Test biller gateway until Member 3's integrations are ready. The
-     * catalog is real now: test service 9001 comes from the test data in
-     * src/test/resources/db/testdata (Member 3).
+     * A test biller adapter for TESTBILLER (the biller of test service 9001,
+     * see src/test/resources/db/testdata). The real gateway and adapter
+     * factory (Member 3) pick it like any other adapter.
      */
     @TestConfiguration
     static class TestBillers {
 
         @Bean
-        @Primary
-        BillerGateway testBillerGateway() {
-            return request -> NEXT_ANSWER.get();
+        BillerAdapter testBillerAdapter() {
+
+            return new BillerAdapter() {
+
+                @Override
+                public String billerCode() {
+                    return "TESTBILLER";
+                }
+
+                @Override
+                public BillerResult pay(BillerPaymentRequest request) {
+                    return NEXT_ANSWER.get();
+                }
+            };
         }
     }
 

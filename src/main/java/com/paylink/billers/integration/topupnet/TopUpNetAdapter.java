@@ -1,6 +1,8 @@
 package com.paylink.billers.integration.topupnet;
 
 import com.paylink.billers.integration.BillerAdapter;
+import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.InputData;
 import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 
@@ -35,6 +37,30 @@ public class TopUpNetAdapter implements BillerAdapter {
 
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String phoneNumber = InputData.parse(request.inputData()).get("phone_number");
+
+        if (phoneNumber == null || phoneNumber.isBlank()) {
+            return BillerResult.refused("Mobile number is missing");
+        }
+
+        TopUpAnswer answer;
+        try {
+            answer = api.topUp(new TopUpCall(
+                    phoneNumber, request.billAmount(), request.paymentReference(), callbackUrl));
+        } catch (BillerTimeoutException e) {
+            return BillerResult.timeout();
+        }
+
+        if (answer == null) {
+            return BillerResult.timeout();
+        }
+
+        return switch (String.valueOf(answer.status())) {
+            case "ACCEPTED" -> BillerResult.pending();
+            case "SUCCESS" -> BillerResult.success(answer.transactionId());
+            case "REJECTED", "FAILED" -> BillerResult.refused("TopUpNet refused: " + answer.reason());
+            default -> BillerResult.timeout();
+        };
     }
 }

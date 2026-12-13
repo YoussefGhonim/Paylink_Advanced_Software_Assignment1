@@ -27,6 +27,21 @@ public class BillerIntegrationGateway implements BillerGateway {
 
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        BillerAdapter adapter;
+        try {
+            adapter = adapters.adapterFor(request.billerCode());
+        } catch (UnknownBillerException e) {
+            // nothing was sent, so refusing is safe: the hold is released
+            return BillerResult.refused(e.getMessage());
+        }
+
+        try {
+            return adapter.pay(request);
+        } catch (RuntimeException e) {
+            // we cannot know if the biller got the payment: Unknown, asked again later
+            LOG.warn("Payment {} to {} failed: {}", request.paymentReference(), request.billerCode(), e.getMessage());
+            return BillerResult.timeout();
+        }
     }
 }
