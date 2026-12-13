@@ -4,19 +4,14 @@ import com.paylink.billers.domain.Biller;
 import com.paylink.billers.domain.BillerCategory;
 import com.paylink.billers.domain.BillerProtocol;
 import com.paylink.billers.domain.BillerService;
-import com.paylink.billers.domain.CatalogStatus;
-import com.paylink.billers.domain.ServiceInputField;
 import com.paylink.billers.infrastructure.BillerRepository;
 import com.paylink.billers.infrastructure.BillerServiceRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -29,7 +24,6 @@ public class CatalogAdminService {
 
     private static final String BILLER = "BILLER";
     private static final String SERVICE = "BILLER_SERVICE";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BillerRepository billers;
     private final BillerServiceRepository services;
@@ -57,7 +51,7 @@ public class CatalogAdminService {
         Biller biller = new Biller(code, name, category, protocol);
         billers.save(biller);
 
-        audit.record(adminId, "CREATE_BILLER", BILLER, biller.getId(), null, describe(biller));
+        audit.record(adminId, "CREATE_BILLER", BILLER, biller.getId(), null, CatalogAuditValues.of(biller));
         return AdminBillerView.from(biller);
     }
 
@@ -66,11 +60,11 @@ public class CatalogAdminService {
             Long adminId, String code, String name, BillerCategory category, BillerProtocol protocol) {
 
         Biller biller = biller(code);
-        String before = describe(biller);
+        String before = CatalogAuditValues.of(biller);
 
         biller.edit(name, category, protocol);
 
-        audit.record(adminId, "EDIT_BILLER", BILLER, biller.getId(), before, describe(biller));
+        audit.record(adminId, "EDIT_BILLER", BILLER, biller.getId(), before, CatalogAuditValues.of(biller));
         return AdminBillerView.from(biller);
     }
 
@@ -79,16 +73,12 @@ public class CatalogAdminService {
     public AdminBillerView setBillerActive(Long adminId, String code, boolean active) {
 
         Biller biller = biller(code);
-        String before = status(biller.getStatus());
+        String before = CatalogAuditValues.of(biller.getStatus());
 
-        if (active) {
-            biller.enable();
-        } else {
-            biller.disable();
-        }
+        biller.setActive(active);
 
         audit.record(adminId, active ? "ENABLE_BILLER" : "DISABLE_BILLER", BILLER, biller.getId(),
-                before, status(biller.getStatus()));
+                before, CatalogAuditValues.of(biller.getStatus()));
         return AdminBillerView.from(biller);
     }
 
@@ -112,7 +102,7 @@ public class CatalogAdminService {
 
         services.save(service);
 
-        audit.record(adminId, "CREATE_SERVICE", SERVICE, service.getId(), null, describe(service));
+        audit.record(adminId, "CREATE_SERVICE", SERVICE, service.getId(), null, CatalogAuditValues.of(service));
         return AdminServiceView.from(service);
     }
 
@@ -121,11 +111,11 @@ public class CatalogAdminService {
             Long adminId, Long serviceId, String name, BigDecimal minAmount, BigDecimal maxAmount) {
 
         BillerService service = service(serviceId);
-        String before = describe(service);
+        String before = CatalogAuditValues.of(service);
 
         service.edit(name, minAmount, maxAmount);
 
-        audit.record(adminId, "EDIT_SERVICE", SERVICE, service.getId(), before, describe(service));
+        audit.record(adminId, "EDIT_SERVICE", SERVICE, service.getId(), before, CatalogAuditValues.of(service));
         return AdminServiceView.from(service);
     }
 
@@ -133,11 +123,11 @@ public class CatalogAdminService {
     public AdminServiceView addInputField(Long adminId, Long serviceId, NewInputField field) {
 
         BillerService service = service(serviceId);
-        String before = describe(service);
+        String before = CatalogAuditValues.of(service);
 
         service.addInputField(field.fieldName(), field.label(), field.required(), field.validationRegex());
 
-        audit.record(adminId, "ADD_INPUT_FIELD", SERVICE, service.getId(), before, describe(service));
+        audit.record(adminId, "ADD_INPUT_FIELD", SERVICE, service.getId(), before, CatalogAuditValues.of(service));
         return AdminServiceView.from(service);
     }
 
@@ -145,16 +135,12 @@ public class CatalogAdminService {
     public AdminServiceView setServiceActive(Long adminId, Long serviceId, boolean active) {
 
         BillerService service = service(serviceId);
-        String before = status(service.getStatus());
+        String before = CatalogAuditValues.of(service.getStatus());
 
-        if (active) {
-            service.enable();
-        } else {
-            service.disable();
-        }
+        service.setActive(active);
 
         audit.record(adminId, active ? "ENABLE_SERVICE" : "DISABLE_SERVICE", SERVICE, service.getId(),
-                before, status(service.getStatus()));
+                before, CatalogAuditValues.of(service.getStatus()));
         return AdminServiceView.from(service);
     }
 
@@ -166,33 +152,5 @@ public class CatalogAdminService {
 
         return (serviceId == null ? Optional.<BillerService>empty() : services.findById(serviceId))
                 .orElseThrow(() -> new CatalogItemNotFoundException("No service " + serviceId));
-    }
-
-    // the audit log keeps old and new values as JSON
-
-    private static String describe(Biller biller) {
-
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("code", biller.getCode());
-        values.put("name", biller.getName());
-        values.put("category", biller.getCategory());
-        values.put("protocol", biller.getProtocol());
-        values.put("status", biller.getStatus());
-        return JSON.writeValueAsString(values);
-    }
-
-    private static String describe(BillerService service) {
-
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("name", service.getName());
-        values.put("minAmount", service.getMinAmount());
-        values.put("maxAmount", service.getMaxAmount());
-        values.put("fields", service.getInputFields().stream().map(ServiceInputField::getFieldName).toList());
-        values.put("status", service.getStatus());
-        return JSON.writeValueAsString(values);
-    }
-
-    private static String status(CatalogStatus status) {
-        return JSON.writeValueAsString(Map.of("status", status));
     }
 }

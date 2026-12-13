@@ -141,6 +141,16 @@ public class BillerService {
         this.status = CatalogStatus.ACTIVE;
     }
 
+    /** Enables or disables in one call (admin screens). */
+    public void setActive(boolean active) {
+
+        if (active) {
+            enable();
+        } else {
+            disable();
+        }
+    }
+
     public boolean isActive() {
         return status == CatalogStatus.ACTIVE;
     }
