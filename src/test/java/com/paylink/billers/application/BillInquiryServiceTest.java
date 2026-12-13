@@ -42,6 +42,7 @@ class BillInquiryServiceTest {
     private static final Map<String, String> PHONE = Map.of("phone_number", "01012345678");
 
     private BillLookup electroCoAnswer;
+    private BillerServiceRepository serviceRepository;
     private BillInquiryService inquiryService;
 
     @BeforeEach
@@ -57,7 +58,7 @@ class BillInquiryServiceTest {
                 "Mobile recharge", new BigDecimal("5.00"), new BigDecimal("1000.00"));
         recharge.addInputField("phone_number", "Mobile number", true, "01[0-9]{9}");
 
-        BillerServiceRepository serviceRepository = mock(BillerServiceRepository.class);
+        serviceRepository = mock(BillerServiceRepository.class);
         when(serviceRepository.findById(ELECTRICITY)).thenReturn(Optional.of(electricity));
         when(serviceRepository.findById(RECHARGE)).thenReturn(Optional.of(recharge));
         CatalogService catalogService = new CatalogService(mock(BillerRepository.class), serviceRepository);
@@ -149,6 +150,18 @@ class BillInquiryServiceTest {
 
         assertThrows(InvalidBillerInputException.class, () ->
                 inquiryService.inquire(RECHARGE, PHONE, new BigDecimal("5000.00")));
+    }
+
+    @Test
+    void shouldSayBillerIsUnavailableWhenItHasNoIntegrationYet() {
+
+        Biller netCo = new Biller("NETCO", "NetCo", BillerCategory.INTERNET, BillerProtocol.BATCH_CSV);
+        BillerService internet = netCo.addService(
+                "Home internet", new BigDecimal("50.00"), new BigDecimal("2000.00"));
+        when(serviceRepository.findById(4L)).thenReturn(Optional.of(internet));
+
+        assertThrows(BillerUnavailableException.class, () ->
+                inquiryService.inquire(4L, Map.of(), new BigDecimal("100.00")));
     }
 
     private BillerAdapter electroCoAdapter() {
