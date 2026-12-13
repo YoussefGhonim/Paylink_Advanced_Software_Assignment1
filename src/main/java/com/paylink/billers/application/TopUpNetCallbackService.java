@@ -2,6 +2,8 @@ package com.paylink.billers.application;
 
 import com.paylink.billers.domain.BillerCallback;
 import com.paylink.billers.infrastructure.BillerCallbackRepository;
+import com.paylink.billers.integration.topupnet.TopUpNetResults;
+import com.paylink.payments.application.port.BillerOutcome;
 import com.paylink.payments.application.port.BillerResult;
 
 import org.slf4j.Logger;
@@ -73,10 +75,13 @@ public class TopUpNetCallbackService {
             throw new InvalidCallbackException("Callback has no payment reference");
         }
 
-        return switch (String.valueOf(callback.status())) {
-            case "SUCCESS" -> BillerResult.success(callback.transactionId());
-            case "FAILED" -> BillerResult.refused("TopUpNet: " + callback.reason());
-            default -> throw new InvalidCallbackException("Unknown callback status " + callback.status());
-        };
+        BillerResult result = TopUpNetResults.from(callback.status(), callback.transactionId(), callback.reason());
+
+        // a callback must carry the final result: success or failure
+        if (result.outcome() != BillerOutcome.SUCCESS && result.outcome() != BillerOutcome.REFUSED) {
+            throw new InvalidCallbackException("Unknown callback status " + callback.status());
+        }
+
+        return result;
     }
 }

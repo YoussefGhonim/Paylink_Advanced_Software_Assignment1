@@ -58,11 +58,6 @@ public class TopUpNetAdapter implements BillerAdapter {
             return BillerResult.timeout();
         }
 
-        return switch (String.valueOf(answer.status())) {
-            case "ACCEPTED" -> BillerResult.pending();
-            case "SUCCESS" -> BillerResult.success(answer.transactionId());
-            case "REJECTED", "FAILED" -> BillerResult.refused("TopUpNet refused: " + answer.reason());
-            default -> BillerResult.timeout();
-        };
+        return TopUpNetResults.from(answer.status(), answer.transactionId(), answer.reason());
     }
 }
