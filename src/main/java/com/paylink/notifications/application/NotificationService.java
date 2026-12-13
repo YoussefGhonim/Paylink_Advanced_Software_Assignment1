@@ -10,6 +10,7 @@ import com.paylink.notifications.infrastructure.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -45,8 +46,11 @@ public class NotificationService {
         }
     }
 
-    /** Creates and sends the messages for this payment status. Returns the saved notifications. */
-    @Transactional
+    /**
+     * Creates and sends the messages for this payment status. Returns the saved notifications.
+     * It runs in its own transaction, so a notification problem can never roll back a payment.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<Notification> notifyPayment(PaymentMessage payment) {
         Optional<MessageText> text = MessageTemplates.forPayment(payment.status(), payment.reference(),
                 payment.totalAmount(), payment.failureReason());

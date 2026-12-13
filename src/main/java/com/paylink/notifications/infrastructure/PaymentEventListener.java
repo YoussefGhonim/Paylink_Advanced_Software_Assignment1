@@ -20,6 +20,6 @@ public class PaymentEventListener {
 
     @RabbitListener(queues = RabbitEventsConfiguration.NOTIFICATION_QUEUE)
     public void onPaymentEvent(PaymentMessage message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        notificationService.notifyPayment(message);
     }
 }

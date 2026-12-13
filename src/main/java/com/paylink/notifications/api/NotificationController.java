@@ -33,24 +33,25 @@ public class NotificationController {
 
     @GetMapping("/api/admin/notification-providers")
     public List<ProviderState> providers() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return adminService.providers();
     }
 
     @PutMapping("/api/admin/notification-providers/{channel}")
     public ProviderState switchProvider(@PathVariable NotificationChannel channel,
                                         @RequestBody ProviderSwitchRequest request,
                                         Authentication authentication) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Long adminId = currentUserProvider.current(authentication).userId();
+        return adminService.switchProvider(adminId, channel, request.down());
     }
 
     @GetMapping("/api/support/notifications/{paymentId}")
     public List<NotificationView> notificationsOfPayment(@PathVariable Long paymentId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return adminService.notificationsOfPayment(paymentId);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Map<String, String> notFound(IllegalArgumentException e) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return Map.of("error", e.getMessage());
     }
 }

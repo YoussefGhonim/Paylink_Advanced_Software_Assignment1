@@ -32,19 +32,27 @@ public class NotificationAdminService {
     }
 
     public List<ProviderState> providers() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return providers.stream().map(p -> new ProviderState(p.channel(), p.isDown())).toList();
     }
 
     @Transactional
     public ProviderState switchProvider(Long adminId, NotificationChannel channel, boolean down) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        FakeMessageSender provider = providers.stream()
+                .filter(p -> p.channel() == channel)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No provider for " + channel));
+        boolean wasDown = provider.isDown();
+        provider.setDown(down);
+        auditService.recordAction(adminId, "SWITCH_NOTIFICATION_PROVIDER", "NOTIFICATION_PROVIDER", NO_ROW,
+                "Notification provider switched by admin", json(channel, wasDown), json(channel, down));
+        return new ProviderState(channel, down);
     }
 
     public List<NotificationView> notificationsOfPayment(Long paymentId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return repository.findByPaymentIdOrderByIdAsc(paymentId).stream().map(NotificationView::from).toList();
     }
 
     private static String json(NotificationChannel channel, boolean down) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return "{\"channel\":\"" + channel + "\",\"down\":" + down + "}";
     }
 }

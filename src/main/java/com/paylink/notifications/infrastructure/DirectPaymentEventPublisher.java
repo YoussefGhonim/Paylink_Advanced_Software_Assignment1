@@ -20,6 +20,6 @@ public class DirectPaymentEventPublisher implements PaymentEventPublisher {
 
     @Override
     public void publish(PaymentMessage message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        notificationService.notifyPayment(message);
     }
 }

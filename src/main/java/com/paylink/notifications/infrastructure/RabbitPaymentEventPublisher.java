@@ -22,10 +22,10 @@ public class RabbitPaymentEventPublisher implements PaymentEventPublisher {
 
     @Override
     public void publish(PaymentMessage message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        rabbitTemplate.convertAndSend(RabbitEventsConfiguration.EXCHANGE, routingKeyFor(message), message);
     }
 
     static String routingKeyFor(PaymentMessage message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return "payment." + message.status().name().toLowerCase(Locale.ROOT);
     }
 }

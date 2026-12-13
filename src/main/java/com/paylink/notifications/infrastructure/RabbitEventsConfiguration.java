@@ -27,27 +27,30 @@ public class RabbitEventsConfiguration {
 
     @Bean
     public TopicExchange paylinkEventsExchange() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return new TopicExchange(EXCHANGE);
     }
 
     @Bean
     public Queue notificationQueue() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return QueueBuilder.durable(NOTIFICATION_QUEUE)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(NOTIFICATION_DLQ)
+                .build();
     }
 
     @Bean
     public Queue notificationDeadLetterQueue() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return QueueBuilder.durable(NOTIFICATION_DLQ).build();
     }
 
     @Bean
     public Binding notificationBinding(Queue notificationQueue, TopicExchange paylinkEventsExchange) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return BindingBuilder.bind(notificationQueue).to(paylinkEventsExchange).with(PAYMENT_ROUTING_PATTERN);
     }
 
     /** Events travel as JSON (Jackson 3). Only our own event classes are trusted. */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return new JacksonJsonMessageConverter("com.paylink.notifications.application");
     }
 }

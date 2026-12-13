@@ -32,7 +32,17 @@ public class PaymentEventNotifier implements PaymentNotifier {
 
     @Override
     public void notifyCustomer(Payment payment) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        PaymentMessage message = PaymentMessage.from(payment);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publishSafely(message);
+                }
+            });
+        } else {
+            publishSafely(message);
+        }
     }
 
     private void publishSafely(PaymentMessage message) {

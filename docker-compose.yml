@@ -9,8 +9,16 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/paylink
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink123
+      # Member 4: Notifications get payment events through RabbitMQ
+      PAYLINK_EVENTS_MODE: rabbit
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: paylink
+      RABBITMQ_PASSWORD: paylink123
+      RABBIT_HEALTH_ENABLED: "true"
     depends_on:
       db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   db:
@@ -29,6 +37,22 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Member 4: message broker for the event-driven Notifications (and later Reconciliation)
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: paylink-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: paylink
+      RABBITMQ_DEFAULT_PASS: paylink123
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres_data:
