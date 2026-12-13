@@ -3,6 +3,7 @@ package com.paylink.billers.mock.aquaco;
 import com.paylink.billers.mock.MockBillBook;
 import com.paylink.billers.mock.MockSettings;
 import com.paylink.billers.mock.Pause;
+import com.paylink.billers.xml.SoapXml;
 
 import org.w3c.dom.Element;
 

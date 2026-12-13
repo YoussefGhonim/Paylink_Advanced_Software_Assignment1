@@ -1,21 +1,23 @@
-package com.paylink.billers.mock.aquaco;
+package com.paylink.billers.xml;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
+import org.xml.sax.helpers.DefaultHandler;
 
 import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
 import java.util.Map;
 
 /**
  * Small helper for SOAP-style XML: reads the message inside the Body and
- * writes an Envelope around an answer. Shared by the fake AquaCo and the
- * AquaCo adapter. Doctypes are refused, so a message cannot make the parser
- * read files or URLs (XXE).
+ * writes an Envelope around an answer. Used by both the AquaCo adapter and
+ * the fake AquaCo, so it lives in neither of them. Doctypes are refused, so
+ * a message cannot make the parser read files or URLs (XXE).
  */
 public final class SoapXml {
 
@@ -35,7 +37,11 @@ public final class SoapXml {
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
 
-            Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            // report bad XML only through the exception, never on the console
+            builder.setErrorHandler(new DefaultHandler());
+
+            Document document = builder.parse(new InputSource(new StringReader(xml)));
             Element root = document.getDocumentElement();
 
             NodeList bodies = root.getElementsByTagNameNS(SOAP_NS, "Body");

@@ -3,7 +3,7 @@ package com.paylink.billers.integration.aquaco;
 import com.paylink.billers.integration.BillerAdapter;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.billers.integration.InputData;
-import com.paylink.billers.mock.aquaco.SoapXml;
+import com.paylink.billers.xml.SoapXml;
 import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 
