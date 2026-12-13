@@ -1,0 +1,96 @@
+name: PayLink CD
+
+# Deploys the full stack (app + PostgreSQL + RabbitMQ; the mock billers run inside the app)
+# to the team laptop through a GitHub self-hosted runner.
+# - push to main: the real deployment (main only receives reviewed pull requests with a green CI)
+# - a tag "deploy-..." (for example deploy-test-1): a test deployment from any branch
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "deploy-*"
+  workflow_dispatch:
+
+# never run two deployments on the laptop at the same time
+concurrency: laptop-deployment
+
+jobs:
+  deploy:
+    name: Deploy to the team laptop
+    runs-on: [self-hosted, Windows]
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Keep the running image as "previous" (for rollback)
+        run: |
+          docker image inspect paylink-app:latest *> $null
+          if ($LASTEXITCODE -eq 0) {
+            docker tag paylink-app:latest paylink-app:previous
+            Write-Output "Current image saved as paylink-app:previous"
+          } else {
+            Write-Output "First deployment: there is no previous image yet"
+          }
+          exit 0
+
+      - name: Build the new image
+        run: |
+          docker compose build app
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          docker tag paylink-app:latest "paylink-app:${{ github.sha }}"
+          Write-Output "Built paylink-app:latest (also tagged paylink-app:${{ github.sha }})"
+
+      - name: Start the full stack
+        run: |
+          docker compose up -d
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          docker compose ps
+
+      - name: Health check (/actuator/health must be UP)
+        run: |
+          for ($i = 1; $i -le 36; $i++) {
+            try {
+              $health = Invoke-RestMethod -Uri http://localhost:8080/actuator/health -TimeoutSec 5
+              if ($health.status -eq "UP") {
+                Write-Output "Health check passed after $i tries: UP"
+                exit 0
+              }
+            } catch {
+              Write-Output "Try $i : not ready yet"
+            }
+            Start-Sleep -Seconds 5
+          }
+          Write-Output "Health check failed after 3 minutes"
+          docker compose logs app --tail 80
+          exit 1
+
+      - name: Roll back to the previous image
+        if: failure()
+        run: |
+          docker image inspect paylink-app:previous *> $null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "No previous image, nothing to roll back to"
+            exit 1
+          }
+          docker tag paylink-app:previous paylink-app:latest
+          docker compose up -d --no-build app
+          for ($i = 1; $i -le 36; $i++) {
+            try {
+              $health = Invoke-RestMethod -Uri http://localhost:8080/actuator/health -TimeoutSec 5
+              if ($health.status -eq "UP") {
+                Write-Output "Rolled back to the previous image; health is UP again"
+                # the run still ends red: the new version was NOT deployed
+                exit 1
+              }
+            } catch {
+              Write-Output "Try $i : rollback not ready yet"
+            }
+            Start-Sleep -Seconds 5
+          }
+          Write-Output "Rollback did not become healthy; see docs/member4_Docs/deployment-and-rollback.md"
+          exit 1

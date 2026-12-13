@@ -15,163 +15,129 @@ It also considers payment failures, refunds, transaction tracking, wallet balanc
 
 This project is developed as part of the Advanced Software Engineering course.
 
-## 2. Technology Stack
+## 2. Quick start (two commands)
+
+You only need **Git** and **Docker** (Docker Desktop on Windows/macOS). Java and Maven are not needed.
+
+```bash
+git clone https://github.com/YoussefGhonim/Paylink_Advanced_Software_Assignment1.git paylink && cd paylink
+docker compose up --build -d
+```
+
+The first build downloads the base images and libraries, so it can take several minutes. Then:
+
+| What | Where |
+| --- | --- |
+| Health check | http://localhost:8080/actuator/health -> `{"status":"UP"}` |
+| API documentation (OpenAPI / Swagger UI) | http://localhost:8080/swagger-ui.html |
+| OpenAPI JSON | http://localhost:8080/v3/api-docs |
+| RabbitMQ web page | http://localhost:15672 (demo user `paylink` / `paylink123`) |
+
+`docker compose up` starts three containers:
+
+| Container | What it is |
+| --- | --- |
+| `paylink-app` | the Spring Boot application, including the mock billers ElectroCo, AquaCo and TopUpNet (`/mock/**`) |
+| `paylink-db` | PostgreSQL 17 (Flyway creates the tables on start) |
+| `paylink-rabbitmq` | RabbitMQ 4, the message broker for Notifications and Reconciliation events |
+
+Stop everything with `docker compose down` (add `-v` to also delete the database data).
+
+### Demo accounts
+
+Customers register themselves. Example in Windows PowerShell (the session keeps the CSRF cookie):
+
+```powershell
+$s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$csrf = Invoke-RestMethod http://localhost:8080/api/csrf -WebSession $s
+Invoke-RestMethod http://localhost:8080/api/accounts/register -Method Post -WebSession $s `
+  -Headers @{ "X-XSRF-TOKEN" = $csrf.token } -ContentType "application/json" `
+  -Body '{"fullName":"Demo Admin","phone":"01000000001","nationalId":"30001010000001","password":"DemoPass123"}'
+```
+
+Staff roles (ADMIN, SUPPORT, FINANCE, AGENT) are not created through the API. For a local demo,
+promote a registered user in the database:
+
+```bash
+docker exec paylink-db psql -U paylink -d paylink -c "UPDATE users SET role = 'ADMIN' WHERE phone = '01000000001'"
+```
+
+All calls use HTTP Basic (phone + password). State-changing calls also need the `X-XSRF-TOKEN`
+header: call `GET /api/csrf` first, and again after logging in.
+
+## 3. Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Java 21 | Backend programming language |
-| Spring Boot 4.2.0 | Backend application framework |
-| PostgreSQL 17 | Relational database |
-| Spring Data JPA | Database access |
-| Maven | Dependency and build management |
-| JUnit 5 | Testing |
-| Docker | Application containerization |
-| Docker Compose | Running the application and database |
-| GitHub Actions | Continuous Integration (CI) |
-| Checkstyle | Code style validation |
+| Java 21, Spring Boot 4.2.0 | Backend application |
+| PostgreSQL 17, Spring Data JPA, Flyway | Database, data access, migrations |
+| RabbitMQ 4 (Spring AMQP) | Events for Notifications and Reconciliation |
+| springdoc-openapi 3 | OpenAPI documentation and Swagger UI |
+| JUnit 5, Mockito, JaCoCo | Tests and coverage (70% gate on domain logic) |
+| Checkstyle | Code style (0 violations required) |
+| Docker, Docker Compose | Containers for the app, database and broker |
+| GitHub Actions | CI on every push, CD to the team laptop |
 
-## 3. Project Architecture
+## 4. Architecture
 
-PayLink follows a Layered Modular Monolith architecture.
+PayLink is a **layered modular monolith** (`docs/architecture.md`). Each module is a package
+`com.paylink.<module>` with `domain`, `application`, `infrastructure` and `api` layers, and modules
+talk through ports (interfaces) implemented by adapters.
 
-The system is organized around separate business modules with defined responsibilities and interfaces.
+| Module | Packages | Owner |
+| --- | --- | --- |
+| Accounts, wallet, ledger, audit | `accounts`, `audit` | Member 1 |
+| Payments, fees, fraud, settings | `payments`, `fees`, `fraud`, `settings` | Member 2 |
+| Biller catalog and integrations, mock billers | `billers` | Member 3 |
+| Notifications, reconciliation, API docs, DevOps | `notifications`, `reconciliation`, `apidocs` | Member 4 |
 
-The planned modules include:
-- User Management
-- Wallet Management
-- Payment Processing
-- Bill Payment
-- Refund Management
-- Settlement and Reconciliation
+As planned in Phase 1, Notifications and Reconciliation moved to **events through RabbitMQ**:
+a payment status change is published to the `paylink.events` exchange and the Notifications module
+sends the SMS and push messages; an uploaded settlement file is reconciled by a listener.
+Without Docker (and in the tests) the same events are delivered by a direct method call
+(`paylink.events.mode=direct`).
 
-The current Spring Boot health controller is a placeholder used to verify that the application starts correctly. Business modules will be implemented in the following development phases.
+## 5. Running the tests
 
-For more details, see:
-- `docs/architecture.md`
-- `docs/database-erd.mmd`
-
-## 4. Prerequisites
-
-Before running the project, make sure you have:
-
-- Git installed.
-- Docker Desktop installed and running (Windows/macOS), or Docker Engine with Docker Compose (Linux).
-
-You do NOT need to install Java or Maven separately when running through Docker Compose.
-
-## 5. Running the Project
-
-### Step 1: Clone the repository
-
-```bash
-git clone <REPOSITORY_URL>
-cd paylink
-```
-
-Replace `<REPOSITORY_URL>` with the actual GitHub repository URL.
-
-### Step 2: Build and start the containers
-
-```bash
-docker compose up --build
-```
-
-Docker Compose will:
-1. Build the Spring Boot application.
-2. Pull and start the PostgreSQL database.
-3. Wait for the database health check.
-4. Start the application.
-
-### Step 3: Verify the application
-
-Open the following URL in your browser:
-
-http://localhost:8080/health
-
-Expected response:
-
-```text
-PayLink is running!
-```
-
-### Step 4: Stop the containers
-
-Press `Ctrl + C` in the terminal, then run:
-
-```bash
-docker compose down
-```
-
-To remove the database volume as well (this permanently deletes the local database data):
-
-```bash
-docker compose down -v
-```
-
-## 6. Running Tests Locally
-
-If Java 21 is installed, tests and code-style checks can be executed using Maven Wrapper.
-
-On Windows:
+With Java 21 installed:
 
 ```powershell
-.\mvnw clean verify
+.\mvnw.cmd clean verify          # Windows: build, Checkstyle, unit tests, coverage report and 70% gate
+./mvnw clean verify               # Linux / macOS
 ```
 
-On Linux/macOS:
+The coverage report is written to `target/site/jacoco/index.html`.
 
-```bash
-./mvnw clean verify
+Integration tests (`*IT`) need a PostgreSQL database called `paylink_test`:
+
+```powershell
+$env:PAYLINK_TEST_DB_URL = "jdbc:postgresql://localhost:5432/paylink_test"
+$env:PAYLINK_TEST_DB_USERNAME = "paylink_test"
+$env:PAYLINK_TEST_DB_PASSWORD = "paylink_test"
+.\mvnw.cmd clean test "-Dtest=*IT"
 ```
 
-This command performs:
-- Project compilation
-- Unit and integration tests
-- Checkstyle validation
-- Maven verification
+## 6. CI/CD
 
-## 7. Continuous Integration
+- **CI** (`.github/workflows/ci.yml`, every push and pull request): build, Checkstyle, unit tests,
+  JaCoCo report and 70% domain-coverage gate, all `*IT` tests against a PostgreSQL 17 service
+  container, compose check and Docker image build. Reports are uploaded as run artifacts.
+- **CD** (`.github/workflows/cd.yml`, push to `main`): deploys the full stack to the team laptop
+  through a self-hosted runner, checks `/actuator/health`, and rolls back to the previous image
+  automatically if the new version is not healthy.
 
-PayLink uses GitHub Actions for automated validation.
+Details, runner set-up and manual rollback: `docs/member4_Docs/deployment-and-rollback.md`.
 
-The CI pipeline runs on:
-- Pushes to branches.
-- Pushes of `phase-*` tags.
-- Pull requests targeting `main` or `develop`.
+## 7. Documentation
 
-The pipeline:
-1. Checks out the repository.
-2. Sets up Java 21.
-3. Builds the project.
-4. Runs tests.
-5. Executes Checkstyle validation.
+Everything is in `docs/`: requirements, UML, ERD (`docs/design/database-erd.mmd`), architecture,
+ADRs (`docs/adr/`), pattern notes and prompt logs (per member in `docs/member*_Docs/`).
 
-A successful workflow indicates that the project passes the configured build, test, and code-style checks.
+## 8. Team
 
-## 8. Team Responsibilities
-
-| Member | Responsibility |
+| Member | Phase 2 responsibility |
 |---|---|
-| Yahiaa | Requirements Engineering and Documentation |
-| Sandra | UML Diagrams and Behavioral Design |
-| Menna | Database Design and System Architecture |
-| Youssef | Backend Skeleton, GitHub, Docker, CI/CD and Integration |
-
-## 9. Project Documentation
-
-Project documentation is maintained in the `docs/` directory.
-
-Expected documentation includes:
-- Requirements specification
-- AI prompt log
-- UML diagrams
-- Database ERD
-- System architecture
-
-## 10. Development Status
-
-**Phase 1 – Foundation and Design**
-
-The current phase establishes the project requirements, architecture, database design, backend skeleton, containerization, and CI pipeline.
-
-Business functionality and additional modules will be implemented in subsequent phases.
+| Member 1 | Accounts, wallet, ledger and audit |
+| Member 2 (Sandra) | Payments, fees, fraud checks and settings |
+| Member 3 (Menna) | Biller catalog, biller integrations and mock billers |
+| Member 4 (Youssef) | Notifications, reconciliation, RabbitMQ, OpenAPI, Docker, CI/CD and integration testing |

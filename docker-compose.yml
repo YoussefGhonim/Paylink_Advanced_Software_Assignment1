@@ -1,7 +1,13 @@
+# Member 4: one fixed project name, so a manual "docker compose up" and the CD deploy
+# (which runs from another folder) manage the same containers.
+name: paylink
+
 services:
 
   app:
     build: .
+    # The CD pipeline keeps the image before each deploy as paylink-app:previous (for rollback)
+    image: paylink-app:latest
     container_name: paylink-app
     ports:
       - "8080:8080"
