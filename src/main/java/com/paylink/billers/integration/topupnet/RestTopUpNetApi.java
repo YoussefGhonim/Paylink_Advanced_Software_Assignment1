@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.util.Optional;
+
 /** Calls TopUpNet's REST/JSON API over HTTP. */
 public class RestTopUpNetApi implements TopUpNetApi {
 
@@ -32,5 +34,10 @@ public class RestTopUpNetApi implements TopUpNetApi {
         } catch (ResourceAccessException e) {
             throw new BillerTimeoutException("TOPUPNET", e);
         }
+    }
+
+    @Override
+    public Optional<TopUpAnswer> findTopUp(String reference) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 }

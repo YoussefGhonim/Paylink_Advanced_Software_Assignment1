@@ -51,6 +51,16 @@ public class ElectroCoAdapter implements BillerAdapter {
             return BillerResult.timeout();
         }
 
+        return toResult(answer);
+    }
+
+    @Override
+    public BillerResult checkStatus(String paymentReference) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    private static BillerResult toResult(ElectroCoPayAnswer answer) {
+
         if (answer == null) {
             return BillerResult.timeout();
         }

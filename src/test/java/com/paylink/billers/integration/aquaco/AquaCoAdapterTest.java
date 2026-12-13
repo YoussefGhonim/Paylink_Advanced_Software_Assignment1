@@ -105,6 +105,25 @@ class AquaCoAdapterTest {
         assertEquals(BillLookup.Status.UNAVAILABLE, adapter.inquire(Map.of("account_number", "12345678")).status());
     }
 
+    @Test
+    void shouldAskAquaCoForTxnStatusOnRequery() {
+
+        BillerResult result = adapterAnswering("0", "Success", "AQ-1").checkStatus("PL-1");
+
+        assertEquals(BillerResult.success("AQ-1"), result);
+        assertEquals("TxnStatusRequest", SoapXml.readBody(sent.get(0)).getLocalName());
+        assertEquals("PL-1", SoapXml.text(SoapXml.readBody(sent.get(0)), "TxnRef"));
+    }
+
+    @Test
+    void shouldTreatPaymentAquaCoNeverGotAsNotPaid() {
+
+        BillerResult result = adapterAnswering("102", "Transaction not found", null).checkStatus("PL-1");
+
+        assertEquals(BillerOutcome.REFUSED, result.outcome());
+        assertTrue(result.message().contains("no record"));
+    }
+
     private AquaCoAdapter adapterAnswering(String code, String description, String receipt) {
 
         Map<String, String> fields = new LinkedHashMap<>();

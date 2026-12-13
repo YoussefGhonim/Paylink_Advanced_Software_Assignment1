@@ -96,12 +96,36 @@ class ElectroCoAdapterTest {
         assertEquals(BillLookup.Status.UNAVAILABLE, adapter.inquire(METER).status());
     }
 
+    @Test
+    void shouldReportPaymentElectroCoConfirmsOnRequery() {
+
+        // hard case #2, later: PayLink asks again and ElectroCo says it was paid
+        electroCo.paymentRecord = new ElectroCoPayAnswer("PL-1", "PAID", "ELC-1", null);
+
+        assertEquals(BillerResult.success("ELC-1"), adapter.checkStatus("PL-1"));
+    }
+
+    @Test
+    void shouldTreatPaymentElectroCoNeverGotAsNotPaid() {
+
+        assertEquals(BillerOutcome.REFUSED, adapter.checkStatus("PL-1").outcome());
+    }
+
+    @Test
+    void shouldStayUnknownWhenRequeryTimesOut() {
+
+        electroCo.late = true;
+
+        assertEquals(BillerOutcome.TIMEOUT, adapter.checkStatus("PL-1").outcome());
+    }
+
     /** A fake ElectroCo wire: answers what the test sets, or is too late. */
     private static final class FakeElectroCo implements ElectroCoApi {
 
         private final List<ElectroCoPayCall> calls = new ArrayList<>();
         private ElectroCoPayAnswer payAnswer;
         private ElectroCoBillAnswer bill;
+        private ElectroCoPayAnswer paymentRecord;
         private boolean late;
 
         @Override
@@ -123,6 +147,16 @@ class ElectroCoAdapterTest {
             }
 
             return Optional.ofNullable(bill);
+        }
+
+        @Override
+        public Optional<ElectroCoPayAnswer> findPayment(String reference) {
+
+            if (late) {
+                throw new BillerTimeoutException("ELECTROCO", null);
+            }
+
+            return Optional.ofNullable(paymentRecord);
         }
     }
 }

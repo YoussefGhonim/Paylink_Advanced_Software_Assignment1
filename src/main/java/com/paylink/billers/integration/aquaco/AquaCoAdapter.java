@@ -29,6 +29,7 @@ public class AquaCoAdapter implements BillerAdapter {
     private static final String ACCOUNT_FIELD = "account_number";
     private static final String SUCCESS_CODE = "0";
     private static final String ACCOUNT_NOT_FOUND = "101";
+    private static final String TXN_NOT_FOUND = "102";
 
     private final AquaCoApi api;
 
@@ -55,15 +56,28 @@ public class AquaCoAdapter implements BillerAdapter {
         fields.put("PaidAmt", request.billAmount().toPlainString());
         fields.put("TxnRef", request.paymentReference());
 
-        Element answer;
-        try {
-            answer = SoapXml.readBody(api.send(SoapXml.envelope("PayBillRequest", fields)));
-        } catch (BillerTimeoutException | IllegalArgumentException e) {
-            // no answer, or an answer we cannot read: we do not know if it was paid
-            return BillerResult.timeout();
-        }
+        return toResult(exchange("PayBillRequest", fields));
+    }
 
-        String code = SoapXml.text(answer, "ResultCode");
+    @Override
+    public BillerResult checkStatus(String paymentReference) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** Sends one SOAP message; null when AquaCo did not answer or the answer cannot be read. */
+    private Element exchange(String operation, Map<String, String> fields) {
+
+        try {
+            return SoapXml.readBody(api.send(SoapXml.envelope(operation, fields)));
+        } catch (BillerTimeoutException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** AquaCo's result code as an outcome: 0 = paid, other codes = refused, nothing = unknown. */
+    private static BillerResult toResult(Element answer) {
+
+        String code = answer == null ? null : SoapXml.text(answer, "ResultCode");
 
         if (code == null) {
             return BillerResult.timeout();

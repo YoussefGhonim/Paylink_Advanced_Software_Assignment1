@@ -60,4 +60,13 @@ public class CatalogService {
                 .filter(BillerService::isAvailable)
                 .orElseThrow(() -> new ServiceNotAvailableException(serviceId));
     }
+
+    /**
+     * The biller a service belongs to, even if the service or biller was
+     * disabled later: an old payment must still be asked about.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> ownerBillerCode(Long serviceId) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

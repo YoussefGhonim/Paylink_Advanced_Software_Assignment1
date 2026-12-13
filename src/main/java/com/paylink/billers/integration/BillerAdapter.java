@@ -27,4 +27,13 @@ public interface BillerAdapter {
     default BillLookup inquire(Map<String, String> input) {
         return BillLookup.noBill();
     }
+
+    /**
+     * Asks the biller what happened to a payment PayLink sent earlier
+     * (re-query of an Unknown payment, FR-13). TIMEOUT means "still no
+     * clear answer"; billers that cannot be asked keep this default.
+     */
+    default BillerResult checkStatus(String paymentReference) {
+        return BillerResult.timeout();
+    }
 }

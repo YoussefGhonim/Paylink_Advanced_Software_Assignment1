@@ -13,4 +13,7 @@ public interface ElectroCoApi {
 
     /** The bill of a meter; empty when ElectroCo does not know the meter. */
     Optional<ElectroCoBillAnswer> findBill(String meterNumber);
+
+    /** A payment ElectroCo received, by PayLink's reference; empty when it has no record. */
+    Optional<ElectroCoPayAnswer> findPayment(String reference);
 }

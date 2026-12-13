@@ -60,4 +60,9 @@ public class TopUpNetAdapter implements BillerAdapter {
 
         return TopUpNetResults.from(answer.status(), answer.transactionId(), answer.reason());
     }
+
+    @Override
+    public BillerResult checkStatus(String paymentReference) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

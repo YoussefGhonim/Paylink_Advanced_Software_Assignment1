@@ -39,20 +39,30 @@ public class RestElectroCoApi implements ElectroCoApi {
 
     @Override
     public Optional<ElectroCoBillAnswer> findBill(String meterNumber) {
+        return find(baseUrl + "/bills/{key}", meterNumber, ElectroCoBillAnswer.class);
+    }
+
+    @Override
+    public Optional<ElectroCoPayAnswer> findPayment(String reference) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** GET that treats 404 as "ElectroCo has no such record". */
+    private <T> Optional<T> find(String url, String key, Class<T> type) {
 
         try {
             return http.get()
-                    .uri(baseUrl + "/bills/{meterNumber}", meterNumber)
+                    .uri(url, key)
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-                            return Optional.empty();
+                            return Optional.<T>empty();
                         }
 
                         if (!response.getStatusCode().is2xxSuccessful()) {
                             throw new BillerTimeoutException("ELECTROCO", null);
                         }
 
-                        return Optional.ofNullable(response.bodyTo(ElectroCoBillAnswer.class));
+                        return Optional.ofNullable(response.bodyTo(type));
                     });
 
         } catch (ResourceAccessException e) {
