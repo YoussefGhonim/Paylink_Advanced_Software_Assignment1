@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -58,11 +59,14 @@ public class NotificationService {
                     text.get().templateCode(), payment.reference());
             return List.of();
         }
-        return PAYMENT_CHANNELS.stream()
-                .map(channel -> repository.save(new Notification(payment.paymentId(), payment.customerId(),
-                        channel, text.get().templateCode(), text.get().text())))
-                .peek(this::trySend)
-                .toList();
+        List<Notification> created = new ArrayList<>();
+        for (NotificationChannel channel : PAYMENT_CHANNELS) {
+            Notification notification = repository.save(new Notification(payment.paymentId(),
+                    payment.customerId(), channel, text.get().templateCode(), text.get().text()));
+            trySend(notification);
+            created.add(notification);
+        }
+        return created;
     }
 
     /** Tries every waiting message once more. The retry job calls it every minute. */
@@ -73,13 +77,10 @@ public class NotificationService {
         return waiting.size();
     }
 
+    /** One attempt: SENT on success, otherwise the failure is counted (and maybe UNDELIVERED). */
     private void trySend(Notification notification) {
         try {
-            MessageSender sender = senders.get(notification.getChannel());
-            if (sender == null) {
-                throw new IllegalStateException("No provider for " + notification.getChannel());
-            }
-            sender.send(recipientOf(notification), notification.getMessage());
+            senderFor(notification.getChannel()).send(recipientOf(notification), notification.getMessage());
             notification.markSent();
         } catch (RuntimeException e) {
             notification.recordFailure(e.getMessage());
@@ -87,6 +88,14 @@ public class NotificationService {
                     notification.getPaymentId(), notification.getAttempts(), e.getMessage());
         }
         repository.save(notification);
+    }
+
+    private MessageSender senderFor(NotificationChannel channel) {
+        MessageSender sender = senders.get(channel);
+        if (sender == null) {
+            throw new IllegalStateException("No provider for " + channel);
+        }
+        return sender;
     }
 
     private String recipientOf(Notification notification) {
