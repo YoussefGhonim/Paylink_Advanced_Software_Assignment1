@@ -3,6 +3,7 @@ package com.paylink.billers.application;
 import com.paylink.billers.domain.BillerService;
 import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerAdapterFactory;
+import com.paylink.billers.integration.UnknownBillerException;
 import com.paylink.fees.application.FeeService;
 
 import org.springframework.stereotype.Service;
@@ -49,7 +50,13 @@ public class BillInquiryService {
         }
 
         String billerCode = service.getBiller().getCode();
-        BillLookup lookup = adapters.adapterFor(billerCode).inquire(values);
+        BillLookup lookup;
+        try {
+            lookup = adapters.adapterFor(billerCode).inquire(values);
+        } catch (UnknownBillerException e) {
+            // an admin added the biller, but its integration is not built yet (hard case #8)
+            throw new BillerUnavailableException(billerCode);
+        }
 
         BigDecimal billAmount = switch (lookup.status()) {
             case FOUND -> requireSomethingDue(lookup.amountDue());

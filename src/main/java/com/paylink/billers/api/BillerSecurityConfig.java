@@ -22,12 +22,13 @@ public class BillerSecurityConfig {
     public SecurityFilterChain billerSecurityFilterChain(HttpSecurity http) throws Exception {
 
         http
-            .securityMatcher("/api/billers/**")
+            .securityMatcher("/api/billers/**", "/api/admin/billers/**", "/api/admin/services/**")
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.csrfTokenRepository(new CookieCsrfTokenRepository()))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/api/billers").hasAnyRole("CUSTOMER", "AGENT")
                 .requestMatchers(HttpMethod.POST, "/api/billers/inquiry").hasAnyRole("CUSTOMER", "AGENT")
+                .requestMatchers("/api/admin/billers/**", "/api/admin/services/**").hasRole("ADMIN")
                 .anyRequest().denyAll()
             )
             .httpBasic(Customizer.withDefaults());

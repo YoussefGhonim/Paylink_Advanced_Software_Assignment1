@@ -3,6 +3,8 @@ package com.paylink.billers.api;
 import com.paylink.accounts.api.ApiError;
 import com.paylink.billers.application.BillNotFoundException;
 import com.paylink.billers.application.BillerUnavailableException;
+import com.paylink.billers.application.CatalogItemNotFoundException;
+import com.paylink.billers.application.DuplicateBillerException;
 import com.paylink.billers.application.InvalidBillerInputException;
 import com.paylink.billers.application.InvalidCallbackException;
 import com.paylink.billers.application.ServiceNotAvailableException;
@@ -22,9 +24,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(basePackageClasses = BillerExceptionHandler.class)
 public class BillerExceptionHandler {
 
-    @ExceptionHandler({ServiceNotAvailableException.class, BillNotFoundException.class})
+    @ExceptionHandler({
+        ServiceNotAvailableException.class, BillNotFoundException.class, CatalogItemNotFoundException.class})
     public ResponseEntity<ApiError> handleNotFound(RuntimeException exception) {
         return error(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateBillerException.class)
+    public ResponseEntity<ApiError> handleDuplicate(DuplicateBillerException exception) {
+        return error(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> handleInvalidValue(IllegalArgumentException exception) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(InvalidBillerInputException.class)
