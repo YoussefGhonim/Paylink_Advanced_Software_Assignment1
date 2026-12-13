@@ -21,6 +21,9 @@ services:
       RABBITMQ_USERNAME: paylink
       RABBITMQ_PASSWORD: paylink123
       RABBIT_HEALTH_ENABLED: "true"
+      # Demo only: the simulated card gateway approves card top-ups (Member 1), so customers
+      # can fund their wallets in the demo and the load test
+      PAYLINK_SIMULATION_CARD_APPROVED: "true"
     depends_on:
       db:
         condition: service_healthy
