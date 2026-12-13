@@ -1,7 +1,14 @@
 package com.paylink.billers.mock.aquaco;
 
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.StringReader;
 import java.util.Map;
 
 /**
@@ -19,16 +26,82 @@ public final class SoapXml {
 
     /** The first element inside soap:Body (or the root when there is no envelope). */
     public static Element readBody(String xml) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+
+            Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+            Element root = document.getDocumentElement();
+
+            NodeList bodies = root.getElementsByTagNameNS(SOAP_NS, "Body");
+            Element container = bodies.getLength() > 0 ? (Element) bodies.item(0) : null;
+
+            return container == null ? root : firstChildElement(container);
+
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Message is not valid XML", e);
+        }
     }
 
     /** Text of a direct child element, or null when it is missing. */
     public static String text(Element parent, String childName) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        NodeList children = parent.getChildNodes();
+
+        for (int i = 0; i < children.getLength(); i++) {
+            Node child = children.item(i);
+
+            if (child instanceof Element element && childName.equals(element.getLocalName())) {
+                return element.getTextContent().trim();
+            }
+        }
+
+        return null;
     }
 
     /** A SOAP envelope holding one element with the given children, in order. */
     public static String envelope(String elementName, Map<String, String> children) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        StringBuilder xml = new StringBuilder()
+                .append("<soap:Envelope xmlns:soap=\"").append(SOAP_NS).append("\"><soap:Body>")
+                .append('<').append(elementName).append('>');
+
+        children.forEach((name, value) -> {
+            if (value != null) {
+                xml.append('<').append(name).append('>')
+                        .append(escape(value))
+                        .append("</").append(name).append('>');
+            }
+        });
+
+        return xml.append("</").append(elementName).append('>')
+                .append("</soap:Body></soap:Envelope>")
+                .toString();
+    }
+
+    private static Element firstChildElement(Element parent) {
+
+        NodeList children = parent.getChildNodes();
+
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element element) {
+                return element;
+            }
+        }
+
+        throw new IllegalArgumentException("SOAP Body is empty");
+    }
+
+    private static String escape(String value) {
+
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 }

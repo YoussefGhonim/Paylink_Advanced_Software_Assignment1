@@ -1,6 +1,7 @@
 package com.paylink.billers.mock;
 
 import java.time.Duration;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * How one fake biller behaves right now. A tester changes it at runtime
@@ -20,12 +21,22 @@ public class MockSettings {
 
     /** Wait between min and max before answering (AquaCo normally takes 2 to 4 seconds). */
     public final void setDelay(Duration min, Duration max) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (min == null || max == null || min.isNegative() || max.compareTo(min) < 0) {
+            throw new IllegalArgumentException("Delay must be zero or more and max cannot be below min");
+        }
+
+        this.minDelay = min;
+        this.maxDelay = max;
     }
 
     /** One delay for this answer, picked between min and max. */
     public Duration nextDelay() {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        long min = minDelay.toMillis();
+        long max = maxDelay.toMillis();
+
+        return Duration.ofMillis(min == max ? min : ThreadLocalRandom.current().nextLong(min, max + 1));
     }
 
     public Duration getMinDelay() {
@@ -41,7 +52,7 @@ public class MockSettings {
     }
 
     public void setRefuseAll(boolean refuseAll) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.refuseAll = refuseAll;
     }
 
     public boolean isDuplicateCallbacks() {
@@ -49,6 +60,6 @@ public class MockSettings {
     }
 
     public void setDuplicateCallbacks(boolean duplicateCallbacks) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        this.duplicateCallbacks = duplicateCallbacks;
     }
 }

@@ -15,15 +15,16 @@ public class MockBillBook {
     }
 
     public boolean knows(String account) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return account != null && amountsDue.containsKey(account);
     }
 
     public Optional<BigDecimal> amountDue(String account) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return account == null ? Optional.empty() : Optional.ofNullable(amountsDue.get(account));
     }
 
     /** Lowers the bill by the paid amount; it never goes below zero. */
     public void recordPayment(String account, BigDecimal amount) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        amountsDue.computeIfPresent(account, (key, due) -> due.subtract(amount).max(BigDecimal.ZERO));
     }
 }
