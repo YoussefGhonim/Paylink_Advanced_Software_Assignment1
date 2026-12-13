@@ -2,11 +2,17 @@ package com.paylink.billers.mock;
 
 import com.paylink.billers.mock.aquaco.AquaCoSimulator;
 import com.paylink.billers.mock.electroco.ElectroCoSimulator;
+import com.paylink.billers.mock.topupnet.CallbackPoster;
+import com.paylink.billers.mock.topupnet.TopUpNetCallbackSender;
 import com.paylink.billers.mock.topupnet.TopUpNetSimulator;
+import com.paylink.billers.signing.HmacSigner;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -54,5 +60,24 @@ public class MockBillerConfiguration {
     @Bean
     TopUpNetSimulator topUpNetSimulator(MockBillerSettings settings) {
         return new TopUpNetSimulator(settings.of("TOPUPNET"));
+    }
+
+    /** Calls PayLink back for each recharge after the delay (30 seconds unless set otherwise). */
+    @Bean
+    TopUpNetCallbackSender topUpNetCallbackSender(
+            TopUpNetSimulator topUpNet,
+            RestClient billerRestClient,
+            @Value("${paylink.billers.topupnet.callback-secret:topupnet-demo-secret}") String secret,
+            @Value("${paylink.mock-billers.topupnet.callback-delay:PT30S}") Duration delay) {
+
+        CallbackPoster poster = (url, body, signature) -> billerRestClient.post()
+                .uri(url)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-TopUpNet-Signature", signature)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity();
+
+        return new TopUpNetCallbackSender(topUpNet, poster, new HmacSigner(secret), delay);
     }
 }

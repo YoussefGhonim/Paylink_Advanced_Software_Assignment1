@@ -4,6 +4,7 @@ import com.paylink.accounts.api.ApiError;
 import com.paylink.billers.application.BillNotFoundException;
 import com.paylink.billers.application.BillerUnavailableException;
 import com.paylink.billers.application.InvalidBillerInputException;
+import com.paylink.billers.application.InvalidCallbackException;
 import com.paylink.billers.application.ServiceNotAvailableException;
 import com.paylink.fees.application.FeeRuleNotFoundException;
 
@@ -28,6 +29,11 @@ public class BillerExceptionHandler {
 
     @ExceptionHandler(InvalidBillerInputException.class)
     public ResponseEntity<ApiError> handleInvalidInput(InvalidBillerInputException exception) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCallbackException.class)
+    public ResponseEntity<ApiError> handleInvalidCallback(InvalidCallbackException exception) {
         return error(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 

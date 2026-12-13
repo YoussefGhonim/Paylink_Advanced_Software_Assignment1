@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
@@ -20,8 +21,10 @@ import java.time.Duration;
  * Where the billers live and how long PayLink waits for them. Live billers
  * get 10 seconds (brief); after that the payment becomes Unknown. By
  * default the URLs point at the fake billers inside this application.
+ * Scheduling is switched on for the timed biller jobs (callbacks, retries).
  */
 @Configuration
+@EnableScheduling
 public class BillerIntegrationConfiguration {
 
     @Bean

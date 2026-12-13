@@ -84,7 +84,12 @@ public class TopUpNetSimulator {
 
     /** Recharges accepted at least this long ago that still wait for their result. */
     public List<String> waitingLongerThan(Duration delay) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        Instant limit = clock.instant().minus(delay);
+
+        return waitingReferences().stream()
+                .filter(reference -> !acceptedAt.getOrDefault(reference, Instant.MAX).isAfter(limit))
+                .toList();
     }
 
     /** Recharges that are still waiting for their result. */
