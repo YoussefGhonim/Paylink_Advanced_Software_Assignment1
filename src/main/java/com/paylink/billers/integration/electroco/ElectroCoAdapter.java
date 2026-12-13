@@ -56,7 +56,16 @@ public class ElectroCoAdapter implements BillerAdapter {
 
     @Override
     public BillerResult checkStatus(String paymentReference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        try {
+            return api.findPayment(paymentReference)
+                    .map(ElectroCoAdapter::toResult)
+                    // ElectroCo never got the payment, so nothing was paid
+                    .orElseGet(() -> BillerResult.refused("ElectroCo has no record of this payment"));
+
+        } catch (BillerTimeoutException e) {
+            return BillerResult.timeout();
+        }
     }
 
     private static BillerResult toResult(ElectroCoPayAnswer answer) {

@@ -63,6 +63,15 @@ public class TopUpNetAdapter implements BillerAdapter {
 
     @Override
     public BillerResult checkStatus(String paymentReference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        try {
+            return api.findTopUp(paymentReference)
+                    .map(answer -> TopUpNetResults.from(answer.status(), answer.transactionId(), answer.reason()))
+                    // TopUpNet never got the recharge, so nothing was paid
+                    .orElseGet(() -> BillerResult.refused("TopUpNet has no record of this recharge"));
+
+        } catch (BillerTimeoutException e) {
+            return BillerResult.timeout();
+        }
     }
 }

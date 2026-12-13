@@ -1,5 +1,6 @@
 package com.paylink.billers.integration;
 
+import com.paylink.billers.domain.RetrySchedule;
 import com.paylink.billers.integration.aquaco.AquaCoApi;
 import com.paylink.billers.integration.aquaco.RestAquaCoApi;
 import com.paylink.billers.integration.electroco.ElectroCoApi;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Arrays;
 
 /**
  * Where the billers live and how long PayLink waits for them. Live billers
@@ -38,6 +40,16 @@ public class BillerIntegrationConfiguration {
         requestFactory.setReadTimeout(timeout);
 
         return RestClient.builder().requestFactory(requestFactory).build();
+    }
+
+    /** Retry waits for Unknown payments; the brief says 1, 5 and 15 minutes. */
+    @Bean
+    RetrySchedule retrySchedule(@Value("${paylink.billers.retry.waits:PT1M,PT5M,PT15M}") String waits) {
+
+        return new RetrySchedule(Arrays.stream(waits.split(","))
+                .map(String::trim)
+                .map(Duration::parse)
+                .toList());
     }
 
     @Bean

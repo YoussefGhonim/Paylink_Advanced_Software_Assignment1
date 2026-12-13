@@ -7,10 +7,16 @@ import com.paylink.payments.domain.Payment;
 import com.paylink.payments.infrastructure.PaymentRepository;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
-/** Passes biller answers to Member 2's PaymentService.handleBillerResult. */
+/**
+ * Passes biller answers to Member 2's PaymentService.handleBillerResult.
+ * Callbacks and retries run outside any web request, so this opens the
+ * transaction itself: the wallet settlement and the payment's new state
+ * are then saved together, or not at all.
+ */
 @Component
 public class PaymentServiceUpdates implements PaymentUpdates {
 
@@ -28,6 +34,7 @@ public class PaymentServiceUpdates implements PaymentUpdates {
     }
 
     @Override
+    @Transactional
     public void billerAnswered(String paymentReference, BillerResult result) {
         paymentService.handleBillerResult(paymentReference, result);
     }

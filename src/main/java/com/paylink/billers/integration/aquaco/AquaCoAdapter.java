@@ -61,7 +61,15 @@ public class AquaCoAdapter implements BillerAdapter {
 
     @Override
     public BillerResult checkStatus(String paymentReference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        Element answer = exchange("TxnStatusRequest", Map.of("TxnRef", paymentReference));
+
+        if (answer != null && TXN_NOT_FOUND.equals(SoapXml.text(answer, "ResultCode"))) {
+            // AquaCo never got the payment, so nothing was paid
+            return BillerResult.refused("AquaCo has no record of this payment");
+        }
+
+        return toResult(answer);
     }
 
     /** Sends one SOAP message; null when AquaCo did not answer or the answer cannot be read. */

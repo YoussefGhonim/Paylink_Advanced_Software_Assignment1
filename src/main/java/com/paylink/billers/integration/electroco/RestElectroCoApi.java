@@ -44,7 +44,7 @@ public class RestElectroCoApi implements ElectroCoApi {
 
     @Override
     public Optional<ElectroCoPayAnswer> findPayment(String reference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return find(baseUrl + "/payments/{key}", reference, ElectroCoPayAnswer.class);
     }
 
     /** GET that treats 404 as "ElectroCo has no such record". */

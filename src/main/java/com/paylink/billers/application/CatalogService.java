@@ -67,6 +67,11 @@ public class CatalogService {
      */
     @Transactional(readOnly = true)
     public Optional<String> ownerBillerCode(Long serviceId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (serviceId == null) {
+            return Optional.empty();
+        }
+
+        return serviceRepository.findById(serviceId).map(service -> service.getBiller().getCode());
     }
 }
