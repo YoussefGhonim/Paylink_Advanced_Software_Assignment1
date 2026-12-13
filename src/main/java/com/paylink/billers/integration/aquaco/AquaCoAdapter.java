@@ -14,6 +14,7 @@ import org.w3c.dom.Element;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Adapter for AquaCo (SOAP-style XML). AquaCo uses its own field names
@@ -25,6 +26,7 @@ public class AquaCoAdapter implements BillerAdapter {
 
     public static final String CODE = "AQUACO";
 
+    private static final String ACCOUNT_FIELD = "account_number";
     private static final String SUCCESS_CODE = "0";
     private static final String ACCOUNT_NOT_FOUND = "101";
 
@@ -42,14 +44,14 @@ public class AquaCoAdapter implements BillerAdapter {
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
 
-        String account = InputData.parse(request.inputData()).get("account_number");
+        Optional<String> account = InputData.field(InputData.parse(request.inputData()), ACCOUNT_FIELD);
 
-        if (account == null || account.isBlank()) {
+        if (account.isEmpty()) {
             return BillerResult.refused("Account number is missing");
         }
 
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("AccountNo", account);
+        fields.put("AccountNo", account.get());
         fields.put("PaidAmt", request.billAmount().toPlainString());
         fields.put("TxnRef", request.paymentReference());
 
@@ -77,15 +79,15 @@ public class AquaCoAdapter implements BillerAdapter {
     @Override
     public BillLookup inquire(Map<String, String> input) {
 
-        String account = input.get("account_number");
+        Optional<String> account = InputData.field(input, ACCOUNT_FIELD);
 
-        if (account == null || account.isBlank()) {
+        if (account.isEmpty()) {
             return BillLookup.notFound("Account number is missing");
         }
 
         try {
             Element answer = SoapXml.readBody(
-                    api.send(SoapXml.envelope("BillInquiryRequest", Map.of("AccountNo", account))));
+                    api.send(SoapXml.envelope("BillInquiryRequest", Map.of("AccountNo", account.get()))));
             String code = SoapXml.text(answer, "ResultCode");
 
             if (ACCOUNT_NOT_FOUND.equals(code)) {

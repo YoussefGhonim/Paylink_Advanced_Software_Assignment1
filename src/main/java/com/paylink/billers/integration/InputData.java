@@ -6,6 +6,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Reads what the customer typed for a payment. The payment keeps it as a
@@ -17,6 +18,13 @@ public final class InputData {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private InputData() {
+    }
+
+    /** One field's value, or empty when it is missing or blank. */
+    public static Optional<String> field(Map<String, String> input, String name) {
+
+        String value = input == null ? null : input.get(name);
+        return value == null || value.isBlank() ? Optional.empty() : Optional.of(value);
     }
 
     /** The fields as text; empty when there is no input or it is not a JSON object. */

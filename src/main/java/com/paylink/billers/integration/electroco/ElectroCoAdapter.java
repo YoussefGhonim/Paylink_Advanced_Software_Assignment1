@@ -10,6 +10,7 @@ import com.paylink.payments.application.port.BillerResult;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Adapter for ElectroCo (REST/JSON, amounts in pounds). Translates
@@ -20,6 +21,8 @@ import java.util.Map;
 public class ElectroCoAdapter implements BillerAdapter {
 
     public static final String CODE = "ELECTROCO";
+
+    private static final String METER_FIELD = "meter_number";
 
     private final ElectroCoApi api;
 
@@ -35,15 +38,15 @@ public class ElectroCoAdapter implements BillerAdapter {
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
 
-        String meterNumber = InputData.parse(request.inputData()).get("meter_number");
+        Optional<String> meterNumber = InputData.field(InputData.parse(request.inputData()), METER_FIELD);
 
-        if (meterNumber == null || meterNumber.isBlank()) {
+        if (meterNumber.isEmpty()) {
             return BillerResult.refused("Meter number is missing");
         }
 
         ElectroCoPayAnswer answer;
         try {
-            answer = api.pay(new ElectroCoPayCall(meterNumber, request.billAmount(), request.paymentReference()));
+            answer = api.pay(new ElectroCoPayCall(meterNumber.get(), request.billAmount(), request.paymentReference()));
         } catch (BillerTimeoutException e) {
             return BillerResult.timeout();
         }
@@ -62,14 +65,14 @@ public class ElectroCoAdapter implements BillerAdapter {
     @Override
     public BillLookup inquire(Map<String, String> input) {
 
-        String meterNumber = input.get("meter_number");
+        Optional<String> meterNumber = InputData.field(input, METER_FIELD);
 
-        if (meterNumber == null || meterNumber.isBlank()) {
+        if (meterNumber.isEmpty()) {
             return BillLookup.notFound("Meter number is missing");
         }
 
         try {
-            return api.findBill(meterNumber)
+            return api.findBill(meterNumber.get())
                     .map(bill -> BillLookup.found(bill.amountDue()))
                     .orElseGet(() -> BillLookup.notFound("ElectroCo does not know this meter"));
 

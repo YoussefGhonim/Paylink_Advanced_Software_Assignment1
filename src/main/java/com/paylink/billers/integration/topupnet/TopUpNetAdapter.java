@@ -9,6 +9,8 @@ import com.paylink.payments.application.port.BillerResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
+
 /**
  * Adapter for TopUpNet (asynchronous). TopUpNet first only says ACCEPTED,
  * so the payment stays SentToBiller (PENDING) until TopUpNet calls PayLink
@@ -38,16 +40,16 @@ public class TopUpNetAdapter implements BillerAdapter {
     @Override
     public BillerResult pay(BillerPaymentRequest request) {
 
-        String phoneNumber = InputData.parse(request.inputData()).get("phone_number");
+        Optional<String> phoneNumber = InputData.field(InputData.parse(request.inputData()), "phone_number");
 
-        if (phoneNumber == null || phoneNumber.isBlank()) {
+        if (phoneNumber.isEmpty()) {
             return BillerResult.refused("Mobile number is missing");
         }
 
         TopUpAnswer answer;
         try {
             answer = api.topUp(new TopUpCall(
-                    phoneNumber, request.billAmount(), request.paymentReference(), callbackUrl));
+                    phoneNumber.get(), request.billAmount(), request.paymentReference(), callbackUrl));
         } catch (BillerTimeoutException e) {
             return BillerResult.timeout();
         }
