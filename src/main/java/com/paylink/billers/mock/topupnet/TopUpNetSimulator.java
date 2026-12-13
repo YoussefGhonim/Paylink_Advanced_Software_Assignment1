@@ -2,6 +2,9 @@ package com.paylink.billers.mock.topupnet;
 
 import com.paylink.billers.mock.MockSettings;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,12 +24,19 @@ public class TopUpNetSimulator {
     private static final Pattern PHONE_FORMAT = Pattern.compile("01[0-9]{9}");
 
     private final MockSettings settings;
+    private final Clock clock;
     private final Map<String, TopUpStatus> topUpsByReference = new ConcurrentHashMap<>();
+    private final Map<String, Instant> acceptedAt = new ConcurrentHashMap<>();
     private final Map<String, String> callbackUrls = new ConcurrentHashMap<>();
     private final AtomicLong transactionCounter = new AtomicLong(7000);
 
     public TopUpNetSimulator(MockSettings settings) {
+        this(settings, Clock.systemUTC());
+    }
+
+    public TopUpNetSimulator(MockSettings settings, Clock clock) {
         this.settings = settings;
+        this.clock = clock;
     }
 
     /** Takes a recharge request. The same reference twice gets the first answer again. */
@@ -72,6 +82,11 @@ public class TopUpNetSimulator {
         return callbacks;
     }
 
+    /** Recharges accepted at least this long ago that still wait for their result. */
+    public List<String> waitingLongerThan(Duration delay) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
     /** Recharges that are still waiting for their result. */
     public List<String> waitingReferences() {
 
@@ -101,6 +116,7 @@ public class TopUpNetSimulator {
         }
 
         callbackUrls.put(request.reference(), request.callbackUrl());
+        acceptedAt.put(request.reference(), clock.instant());
         return new TopUpStatus(
                 request.reference(), "TUN-" + transactionCounter.incrementAndGet(), TopUpStatus.ACCEPTED, null);
     }
