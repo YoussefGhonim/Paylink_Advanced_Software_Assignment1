@@ -29,8 +29,9 @@ jobs:
 
       - name: Keep the running image as "previous" (for rollback)
         run: |
-          docker image inspect paylink-app:latest *> $null
-          if ($LASTEXITCODE -eq 0) {
+          $ErrorActionPreference = "Continue"
+          $current = docker images -q paylink-app:latest
+          if ($current) {
             docker tag paylink-app:latest paylink-app:previous
             Write-Output "Current image saved as paylink-app:previous"
           } else {
@@ -40,6 +41,7 @@ jobs:
 
       - name: Build the new image
         run: |
+          $ErrorActionPreference = "Continue"
           docker compose build app
           if ($LASTEXITCODE -ne 0) { exit 1 }
           docker tag paylink-app:latest "paylink-app:${{ github.sha }}"
@@ -47,12 +49,14 @@ jobs:
 
       - name: Start the full stack
         run: |
+          $ErrorActionPreference = "Continue"
           docker compose up -d
           if ($LASTEXITCODE -ne 0) { exit 1 }
           docker compose ps
 
       - name: Health check (/actuator/health must be UP)
         run: |
+          $ErrorActionPreference = "Continue"
           for ($i = 1; $i -le 36; $i++) {
             try {
               $health = Invoke-RestMethod -Uri http://localhost:8080/actuator/health -TimeoutSec 5
@@ -72,8 +76,9 @@ jobs:
       - name: Roll back to the previous image
         if: failure()
         run: |
-          docker image inspect paylink-app:previous *> $null
-          if ($LASTEXITCODE -ne 0) {
+          $ErrorActionPreference = "Continue"
+          $previous = docker images -q paylink-app:previous
+          if (-not $previous) {
             Write-Output "No previous image, nothing to roll back to"
             exit 1
           }
