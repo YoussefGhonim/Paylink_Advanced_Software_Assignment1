@@ -118,7 +118,7 @@
         </dependency>
 
 
-        <!-- Member 4: RabbitMQ for the Notifications and Reconciliation events -->
+        <!-- Member 4: RabbitMQ (classic AMQP 0.9.1) for the Notifications and Reconciliation events -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-rabbitmq</artifactId>
@@ -183,6 +183,31 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <!-- Brief 3.3: at least 70% line coverage on domain logic; the build fails below it -->
+                    <execution>
+                        <id>check-domain-coverage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>com/paylink/*/domain/**</include>
+                            </includes>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.70</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
