@@ -12,8 +12,8 @@ What it does:
    `Idempotency-Key`. A payment counts as OK when the answer is 2xx with status `COMPLETED`.
 3. **teardown:** `velocity.max_payments` is set back to 5.
 
-Each payment also does one `GET /api/csrf` first, so the app really serves 200 requests per
-second. The ElectroCo mock answers in 100-500 ms (Member 3's default).
+Each payment also does one `GET /api/csrf` first (without the password), so the app really
+serves 200 requests per second. The ElectroCo mock answers in 100-500 ms (Member 3's default).
 
 ## How to run
 
@@ -28,14 +28,32 @@ second. The ElectroCo mock answers in 100-500 ms (Member 3's default).
    ```powershell
    Get-Content loadtest\payments.js | docker run --rm -i --network paylink_default `
      -e BASE_URL=http://app:8080 -e ADMIN_PHONE=01000000001 -e ADMIN_PASSWORD=DemoPass123 `
-     grafana/k6 run -
+     -e RATE=100 grafana/k6 run -
    ```
+   `RATE` = payments started per second (default 100); `CUSTOMERS` = test customers (default 100).
 4. From the summary, copy into `quality-analysis.md`: `iterations` (payments started, per
    second), `payments_completed`, `payment_completed_rate`, `payment_request_ms` (avg, p(95)),
    `http_req_failed`, and `dropped_iterations` (payments k6 could not start in time).
 
-## Result
+## Results
 
-| Date | Machine | Payments started | Completed | Completed rate | p95 payment time | Dropped |
-| --- | --- | --- | --- | --- | --- | --- |
-| _to fill in_ | team laptop, Docker Desktop | | | | | |
+| Run | Date | Setup | Rate asked | Payments started | Completed (per s) | Completed rate | Median / p95 payment time | Dropped |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 13 Dec 2026 | 50 customers, 10 DB connections, CSRF call with password | 100/s | 358 | 67 (0.5/s) | 22.5% | 30 s / 60 s | 5,418 |
+| 2 | _to fill in_ | 100 customers, 30 DB connections, CSRF call without password | 100/s | | | | | |
+| 3 | _to fill in_ | same as run 2 | 20/s | | | | | |
+
+### What run 1 showed (bottlenecks)
+
+1. **BCrypt on every request.** HTTP Basic sends the password with every call and sessions are
+   stateless, so every request runs a BCrypt check (slow on purpose). The first script also logged
+   in on `/api/csrf`, so two checks per payment: too much CPU for a laptop at 100 payments/s.
+2. **10 database connections** (Spring Boot default), each held for the whole request
+   (open-session-in-view is on), also while the payment waits 100-500 ms for ElectroCo. Other
+   requests waited until the pool's 30 s timeout: the median of exactly 30 s.
+3. **Mock billers in the same app.** A payment calls the ElectroCo mock over HTTP on the same
+   server; when all server threads wait for connections, the mock cannot answer either.
+
+Changes for run 2 (test and deployment settings only): CSRF token fetched without the password,
+100 customers, pool size 30 in `docker-compose.yml`. Not changed (team decision, other members'
+code): HTTP Basic + BCrypt on every call, open-session-in-view.

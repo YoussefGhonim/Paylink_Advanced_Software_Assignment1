@@ -24,6 +24,9 @@ services:
       # Demo only: the simulated card gateway approves card top-ups (Member 1), so customers
       # can fund their wallets in the demo and the load test
       PAYLINK_SIMULATION_CARD_APPROVED: "true"
+      # Member 4 (load test finding): Spring Boot's default pool of 10 database connections was
+      # the first bottleneck, because a payment keeps its connection while it waits for the biller
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "30"
     depends_on:
       db:
         condition: service_healthy

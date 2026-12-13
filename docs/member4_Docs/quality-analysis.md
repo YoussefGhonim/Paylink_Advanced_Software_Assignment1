@@ -22,9 +22,14 @@ What limits it:
 - Fraud checks (Member 2) limit how many payments one customer can make, so a load test must use
   many customers, not one.
 
-**Measured result:** _not measured yet_. To fill in after the load test (k6 against
-`POST /api/payments` with ElectroCo, many test customers, 100 requests per second for 60 s):
-throughput reached, p95 latency, error rate.
+**Measured result** (k6, team laptop, details in `load-test.md`): run 1 at 100 payments/s
+completed only **0.5 payments/s** (67 of 6,000; median 30 s). The target is **not met**. Main
+causes: a BCrypt password check on every request (HTTP Basic, stateless), only 10 database
+connections held during biller calls (open-session-in-view), and the mock billers sharing the
+app's threads. Runs 2 and 3 (after the test/deployment changes) are in `load-test.md`.
+What a real system would change: log in once and use a session or token instead of HTTP Basic on
+every call; turn off open-session-in-view and keep transactions short; run the mock billers in
+their own container; measure again.
 
 ## Availability
 

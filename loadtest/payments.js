@@ -1,7 +1,7 @@
 // PayLink load test (brief 3.3): 100 payments per second for 1 minute against the mock billers.
 // Run it from PowerShell (see docs/member4_Docs/load-test.md):
 //   Get-Content loadtest\payments.js | docker run --rm -i --network paylink_default `
-//     -e BASE_URL=http://app:8080 -e ADMIN_PHONE=... -e ADMIN_PASSWORD=... grafana/k6 run -
+//     -e BASE_URL=http://app:8080 -e ADMIN_PHONE=... -e ADMIN_PASSWORD=... -e RATE=100 grafana/k6 run -
 import http from 'k6/http';
 import { check } from 'k6';
 import encoding from 'k6/encoding';
@@ -9,7 +9,8 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 
 const BASE = __ENV.BASE_URL || 'http://localhost:8080';
 const ADMIN = basicAuth(__ENV.ADMIN_PHONE, __ENV.ADMIN_PASSWORD);
-const CUSTOMERS = 50;                  // 6000 payments / 50 customers = 120 each
+const RATE = Number(__ENV.RATE || 100);            // payments started per second
+const CUSTOMERS = Number(__ENV.CUSTOMERS || 100);  // more customers = fewer payments waiting for the same wallet
 const PASSWORD = 'LoadTest12345';
 const ELECTROCO_SERVICE = 1;           // seeded by Member 3 (V20)
 const METER = '{"meter_number":"12345678901"}';   // a meter the ElectroCo mock knows
@@ -23,11 +24,11 @@ export const options = {
     scenarios: {
         payments: {
             executor: 'constant-arrival-rate',   // start 100 payments every second, whatever happens
-            rate: 100,
+            rate: RATE,
             timeUnit: '1s',
             duration: '1m',
-            preAllocatedVUs: 100,
-            maxVUs: 400,
+            preAllocatedVUs: Math.max(RATE, 10),
+            maxVUs: Math.max(RATE * 4, 40),
         },
     },
 };
@@ -36,10 +37,11 @@ function basicAuth(phone, password) {
     return 'Basic ' + encoding.b64encode(`${phone}:${password}`);
 }
 
-// CSRF: GET /api/csrf gives the token (and sets the cookie); send it back in X-XSRF-TOKEN
+// CSRF: GET /api/csrf gives the token (and sets the cookie); send it back in X-XSRF-TOKEN.
+// /api/csrf is public, so it is called WITHOUT the password: every login costs a BCrypt check.
 function send(method, path, body, auth, extraHeaders) {
     const authHeader = auth ? { Authorization: auth } : {};
-    const token = http.get(`${BASE}/api/csrf`, { headers: authHeader }).json('token');
+    const token = http.get(`${BASE}/api/csrf`).json('token');
     const headers = Object.assign({ 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
         authHeader, extraHeaders || {});
     return http.request(method, `${BASE}${path}`, body ? JSON.stringify(body) : null, { headers });
