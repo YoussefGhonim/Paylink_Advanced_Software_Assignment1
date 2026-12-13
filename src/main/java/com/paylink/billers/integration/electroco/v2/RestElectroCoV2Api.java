@@ -1,6 +1,7 @@
 package com.paylink.billers.integration.electroco.v2;
 
 import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.HttpLookup;
 import com.paylink.billers.integration.electroco.ElectroCoApi;
 import com.paylink.billers.integration.electroco.ElectroCoBillAnswer;
 import com.paylink.billers.integration.electroco.ElectroCoPayAnswer;
@@ -14,6 +15,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -81,25 +83,8 @@ public class RestElectroCoV2Api implements ElectroCoApi {
     /** A signed GET; 404 means ElectroCo has no such record. */
     private Optional<String> get(String path) {
 
-        try {
-            return http.get()
-                    .uri(baseUrl + path)
-                    .header(ElectroCoV2Signing.HEADER, sign("GET", path, ""))
-                    .exchange((request, response) -> {
-                        if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-                            return Optional.<String>empty();
-                        }
-
-                        if (!response.getStatusCode().is2xxSuccessful()) {
-                            throw new BillerTimeoutException("ELECTROCO", null);
-                        }
-
-                        return Optional.ofNullable(response.bodyTo(String.class));
-                    });
-
-        } catch (ResourceAccessException e) {
-            throw new BillerTimeoutException("ELECTROCO", e);
-        }
+        Map<String, String> headers = Map.of(ElectroCoV2Signing.HEADER, sign("GET", path, ""));
+        return HttpLookup.find(http, "ELECTROCO", baseUrl + path, headers, String.class);
     }
 
     private String sign(String method, String path, String body) {
