@@ -33,6 +33,18 @@ public class SettlementService {
 
     public SettlementFileView receive(Long userId, String billerCode, LocalDate day, boolean complete,
                                       String fileName, String csv) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Long billerId = payments.billerIdOf(billerCode)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown biller " + billerCode));
+        List<SettlementLine> lines = SettlementCsv.parse(csv);
+        String name = fileName == null || fileName.isBlank() ? billerCode + "-" + day + ".csv" : fileName;
+
+        SettlementFile file = files.save(new SettlementFile(billerId, name, day, complete));
+        auditService.recordAction(userId, "UPLOAD_SETTLEMENT_FILE", "SETTLEMENT_FILE", file.getId(),
+                "Settlement file uploaded for reconciliation", null,
+                "{\"biller\":\"" + billerCode + "\",\"date\":\"" + day + "\",\"complete\":" + complete
+                        + ",\"lines\":" + lines.size() + "}");
+
+        publisher.publish(new SettlementFileEvent(file.getId(), billerId, day, complete, lines));
+        return SettlementFileView.from(file);
     }
 }

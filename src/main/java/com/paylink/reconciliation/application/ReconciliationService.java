@@ -53,14 +53,71 @@ public class ReconciliationService {
     }
 
     public List<ReconciliationItem> reconcile(SettlementFileEvent event) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        if (items.existsBySettlementFileId(event.fileId())) {
+            // the same event came twice: the file was already reconciled
+            LOG.info("Settlement file {} was already reconciled, ignored", event.fileId());
+            return List.of();
+        }
+        List<ReconciliationItem> report = new ArrayList<>();
+        Set<String> inFile = new HashSet<>();
+
+        for (SettlementLine line : event.lines()) {
+            inFile.add(line.reference());
+            PaymentRecord payment = payments.findByReference(line.reference()).orElse(null);
+            report.add(handle(event, line, payment));
+        }
+        for (PaymentRecord payment : payments.sentToBiller(event.billerId(), event.settlementDate())) {
+            if (!inFile.contains(payment.reference())) {
+                report.add(handle(event, null, payment));
+            }
+        }
+        return report;
+    }
+
+    private ReconciliationItem handle(SettlementFileEvent event, SettlementLine line, PaymentRecord payment) {
+        Decision decision = ReconciliationRules.compare(line, payment, event.complete());
+        String notes = decision.notes();
+        if (decision.action() != PaymentAction.NONE) {
+            notes = applyToUnknownPayment(event.fileId(), payment, decision);
+        }
+        Long paymentId = payment == null ? null : payment.id();
+        return items.save(new ReconciliationItem(event.fileId(), paymentId, line, decision.result(), notes));
+    }
+
+    private String applyToUnknownPayment(Long fileId, PaymentRecord payment, Decision decision) {
+        boolean confirm = decision.action() == PaymentAction.CONFIRM;
+        try {
+            paymentUpdates.billerAnswered(payment.reference(), confirm
+                    ? BillerResult.success("SETTLEMENT-" + fileId)
+                    : BillerResult.refused("Not received by the biller (settlement file " + fileId + ")"));
+            auditService.recordAction(null, "RECONCILIATION_SETTLED_PAYMENT", "PAYMENT", payment.id(),
+                    decision.notes(), "{\"status\":\"UNKNOWN\"}",
+                    "{\"status\":\"" + (confirm ? "COMPLETED" : "FAILED") + "\"}");
+            return decision.notes();
+        } catch (RuntimeException e) {
+            LOG.warn("Could not update payment {}: {}", payment.reference(), e.getMessage());
+            return decision.notes() + " (the update failed: " + e.getMessage() + "). Support must review.";
+        }
     }
 
     public ReconciliationReport report(Long fileId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        SettlementFile file = files.findById(fileId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown settlement file " + fileId));
+        List<ReconciliationItemView> rows = items.findBySettlementFileIdOrderByIdAsc(fileId).stream()
+                .map(ReconciliationItemView::from).toList();
+
+        Map<ReconciliationResult, Long> totals = new EnumMap<>(ReconciliationResult.class);
+        for (ReconciliationResult result : ReconciliationResult.values()) {
+            totals.put(result, 0L);
+        }
+        rows.forEach(row -> totals.merge(row.result(), 1L, Long::sum));
+        long needsReview = rows.stream().filter(row -> row.notes() != null
+                && row.notes().contains("Support must review")).count();
+
+        return new ReconciliationReport(SettlementFileView.from(file), totals, needsReview, rows);
     }
 
     public List<SettlementFileView> filesOf(LocalDate day) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return files.findBySettlementDateOrderByIdAsc(day).stream().map(SettlementFileView::from).toList();
     }
 }

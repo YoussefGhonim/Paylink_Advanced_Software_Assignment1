@@ -51,23 +51,26 @@ public class ReconciliationController {
             @RequestParam(required = false) String fileName,
             @RequestBody String csv,
             Authentication authentication) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        Long userId = currentUserProvider.current(authentication).userId();
+        SettlementFileView file = settlementService.receive(userId, billerCode, date, complete, fileName, csv);
+        return ResponseEntity.status(HttpStatus.CREATED).body(file);
     }
 
     @GetMapping("/settlement-files")
     public List<SettlementFileView> files(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return reconciliationService.filesOf(date);
     }
 
     @GetMapping("/settlement-files/{id}/report")
     public ReconciliationReport report(@PathVariable Long id) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return reconciliationService.report(id);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> badRequest(IllegalArgumentException e) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return Map.of("error", e.getMessage());
     }
 }

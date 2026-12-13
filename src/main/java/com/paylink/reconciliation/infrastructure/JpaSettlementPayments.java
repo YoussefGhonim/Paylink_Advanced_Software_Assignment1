@@ -23,16 +23,22 @@ public class JpaSettlementPayments implements SettlementPayments {
 
     @Override
     public Optional<Long> billerIdOf(String billerCode) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return queries.findBillerIdByCode(billerCode.toUpperCase(Locale.ROOT));
     }
 
     @Override
     public Optional<PaymentRecord> findByReference(String reference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return queries.findByReference(reference).map(JpaSettlementPayments::toRecord);
     }
 
     @Override
     public List<PaymentRecord> sentToBiller(Long billerId, LocalDate day) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return queries.findSentToBiller(billerId, day.atStartOfDay(), day.plusDays(1).atStartOfDay()).stream()
+                .map(JpaSettlementPayments::toRecord).toList();
+    }
+
+    static PaymentRecord toRecord(Payment payment) {
+        return new PaymentRecord(payment.getId(), payment.getReference(), payment.getStatus(),
+                payment.getBillAmount());
     }
 }

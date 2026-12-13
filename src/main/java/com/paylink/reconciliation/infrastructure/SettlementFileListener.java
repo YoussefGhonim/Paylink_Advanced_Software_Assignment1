@@ -20,6 +20,6 @@ public class SettlementFileListener {
 
     @RabbitListener(queues = ReconciliationRabbitConfiguration.SETTLEMENT_QUEUE)
     public void onSettlementFile(SettlementFileEvent event) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        reconciliationService.reconcile(event);
     }
 }

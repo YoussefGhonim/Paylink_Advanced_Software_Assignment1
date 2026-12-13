@@ -24,16 +24,19 @@ public class ReconciliationRabbitConfiguration {
 
     @Bean
     public Queue settlementQueue() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return QueueBuilder.durable(SETTLEMENT_QUEUE)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(SETTLEMENT_DLQ)
+                .build();
     }
 
     @Bean
     public Queue settlementDeadLetterQueue() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return QueueBuilder.durable(SETTLEMENT_DLQ).build();
     }
 
     @Bean
     public Binding settlementBinding() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return BindingBuilder.bind(settlementQueue()).to(new TopicExchange(EXCHANGE)).with(SETTLEMENT_ROUTING_KEY);
     }
 }

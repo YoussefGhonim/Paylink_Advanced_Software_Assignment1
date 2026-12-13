@@ -48,9 +48,10 @@ public class RabbitEventsConfiguration {
         return BindingBuilder.bind(notificationQueue).to(paylinkEventsExchange).with(PAYMENT_ROUTING_PATTERN);
     }
 
-    /** Events travel as JSON (Jackson 3). Only our own event classes are trusted. */
+    /** Events travel as JSON (Jackson 3). Only our own event classes (Notifications, Reconciliation) are trusted. */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter("com.paylink.notifications.application");
+        return new JacksonJsonMessageConverter("com.paylink.notifications.application",
+                "com.paylink.reconciliation.application", "com.paylink.reconciliation.domain");
     }
 }

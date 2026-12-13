@@ -20,6 +20,6 @@ public class DirectSettlementEventPublisher implements SettlementEventPublisher 
 
     @Override
     public void publish(SettlementFileEvent event) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        reconciliationService.reconcile(event);
     }
 }

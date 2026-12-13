@@ -20,6 +20,7 @@ public class RabbitSettlementEventPublisher implements SettlementEventPublisher 
 
     @Override
     public void publish(SettlementFileEvent event) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        rabbitTemplate.convertAndSend(ReconciliationRabbitConfiguration.EXCHANGE,
+                ReconciliationRabbitConfiguration.SETTLEMENT_ROUTING_KEY, event);
     }
 }
