@@ -22,11 +22,17 @@ What limits it:
 - Fraud checks (Member 2) limit how many payments one customer can make, so a load test must use
   many customers, not one.
 
-**Measured result** (k6, team laptop, details in `load-test.md`): run 1 at 100 payments/s
-completed only **0.5 payments/s** (67 of 6,000; median 30 s). The target is **not met**. Main
-causes: a BCrypt password check on every request (HTTP Basic, stateless), only 10 database
-connections held during biller calls (open-session-in-view), and the mock billers sharing the
-app's threads. Runs 2 and 3 (after the test/deployment changes) are in `load-test.md`.
+**Measured result** (k6, team laptop, 60 s per run, details in `load-test.md`):
+
+| Rate asked | Completed | Completed rate | p95 payment time |
+| --- | --- | --- | --- |
+| 100/s (run 2) | about 3.3/s | 51.7% of started (5,229 could not start) | 60 s (timeouts) |
+| 20/s (run 3) | 20/s | 100% | 575 ms |
+
+The target of 100 payments per second is **not met**; the laptop sustains at least 20/s.
+Main causes (found in run 1): a BCrypt password check on every request (HTTP Basic, stateless),
+database connections held during the biller call (open-session-in-view; we raised the pool
+from 10 to 30, which helped but was not enough), and the mock billers sharing the app's threads.
 What a real system would change: log in once and use a session or token instead of HTTP Basic on
 every call; turn off open-session-in-view and keep transactions short; run the mock billers in
 their own container; measure again.

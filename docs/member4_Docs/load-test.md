@@ -40,8 +40,8 @@ serves 200 requests per second. The ElectroCo mock answers in 100-500 ms (Member
 | Run | Date | Setup | Rate asked | Payments started | Completed (per s) | Completed rate | Median / p95 payment time | Dropped |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 13 Dec 2026 | 50 customers, 10 DB connections, CSRF call with password | 100/s | 358 | 67 (0.5/s) | 22.5% | 30 s / 60 s | 5,418 |
-| 2 | _to fill in_ | 100 customers, 30 DB connections, CSRF call without password | 100/s | | | | | |
-| 3 | _to fill in_ | same as run 2 | 20/s | | | | | |
+| 2 | 13 Dec 2026 | 100 customers, 30 DB connections, CSRF call without password | 100/s | 612 | 198 (about 3.3/s) | 51.7% | 38 s / 60 s | 5,229 |
+| 3 | 13 Dec 2026 | same as run 2 | 20/s | 1,201 | 1,201 (20/s) | 100% | 388 ms / 575 ms | 0 |
 
 ### What run 1 showed (bottlenecks)
 
@@ -53,6 +53,15 @@ serves 200 requests per second. The ElectroCo mock answers in 100-500 ms (Member
    requests waited until the pool's 30 s timeout: the median of exactly 30 s.
 3. **Mock billers in the same app.** A payment calls the ElectroCo mock over HTTP on the same
    server; when all server threads wait for connections, the mock cannot answer either.
+
+### Conclusion
+
+- At **20 payments per second** the system is fine: every payment completed, p95 575 ms, no errors.
+  Most of that time is the ElectroCo mock's own 100-500 ms answer time.
+- At **100 per second** it is overloaded even after the changes (run 2 is better than run 1 but
+  still far from the target): requests queue for database connections and server threads.
+- So the capacity on the team laptop is **between 20 and 100 payments/s**; the brief's target of
+  100/s is **not met**. (Completed per second for runs 1 and 2 is completed payments / 60 s.)
 
 Changes for run 2 (test and deployment settings only): CSRF token fetched without the password,
 100 customers, pool size 30 in `docker-compose.yml`. Not changed (team decision, other members'
