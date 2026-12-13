@@ -74,20 +74,30 @@ public class Notification {
 
     /** The provider accepted the message. */
     public void markSent() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        checkPending();
+        attempts++;
+        status = NotificationStatus.SENT;
+        lastError = null;
     }
 
     /** The provider failed. After the first try and 3 retries the message is undelivered. */
     public void recordFailure(String error) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        checkPending();
+        attempts++;
+        lastError = error;
+        if (attempts > MAX_RETRIES) {
+            status = NotificationStatus.UNDELIVERED;
+        }
     }
 
     public boolean isPending() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return status == NotificationStatus.PENDING;
     }
 
     private void checkPending() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        if (!isPending()) {
+            throw new IllegalStateException("Notification is already " + status);
+        }
     }
 
     public Long getId() {
