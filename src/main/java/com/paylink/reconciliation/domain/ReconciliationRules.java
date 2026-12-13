@@ -11,6 +11,9 @@ import com.paylink.payments.domain.PaymentStatus;
  */
 public final class ReconciliationRules {
 
+    /** Every note that ends with this text is a difference that support must look at. */
+    public static final String REVIEW_NOTE = "Support must review.";
+
     private ReconciliationRules() {
     }
 
@@ -85,6 +88,6 @@ public final class ReconciliationRules {
 
     /** A difference that support must review; the payment is not changed. */
     private static Decision flag(ReconciliationResult result, String notes) {
-        return new Decision(result, PaymentAction.NONE, notes + ". Support must review.");
+        return new Decision(result, PaymentAction.NONE, notes + ". " + REVIEW_NOTE);
     }
 }

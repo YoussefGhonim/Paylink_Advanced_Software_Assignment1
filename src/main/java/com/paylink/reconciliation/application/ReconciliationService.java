@@ -96,7 +96,8 @@ public class ReconciliationService {
             return decision.notes();
         } catch (RuntimeException e) {
             LOG.warn("Could not update payment {}: {}", payment.reference(), e.getMessage());
-            return decision.notes() + " (the update failed: " + e.getMessage() + "). Support must review.";
+            return decision.notes() + " (the update failed: " + e.getMessage() + "). "
+                    + ReconciliationRules.REVIEW_NOTE;
         }
     }
 
@@ -106,15 +107,23 @@ public class ReconciliationService {
         List<ReconciliationItemView> rows = items.findBySettlementFileIdOrderByIdAsc(fileId).stream()
                 .map(ReconciliationItemView::from).toList();
 
+        return new ReconciliationReport(SettlementFileView.from(file), totalsOf(rows), needsReview(rows), rows);
+    }
+
+    /** How many rows have each result; results with no rows show 0. */
+    private static Map<ReconciliationResult, Long> totalsOf(List<ReconciliationItemView> rows) {
         Map<ReconciliationResult, Long> totals = new EnumMap<>(ReconciliationResult.class);
         for (ReconciliationResult result : ReconciliationResult.values()) {
             totals.put(result, 0L);
         }
         rows.forEach(row -> totals.merge(row.result(), 1L, Long::sum));
-        long needsReview = rows.stream().filter(row -> row.notes() != null
-                && row.notes().contains("Support must review")).count();
+        return totals;
+    }
 
-        return new ReconciliationReport(SettlementFileView.from(file), totals, needsReview, rows);
+    private static long needsReview(List<ReconciliationItemView> rows) {
+        return rows.stream()
+                .filter(row -> row.notes() != null && row.notes().endsWith(ReconciliationRules.REVIEW_NOTE))
+                .count();
     }
 
     public List<SettlementFileView> filesOf(LocalDate day) {
