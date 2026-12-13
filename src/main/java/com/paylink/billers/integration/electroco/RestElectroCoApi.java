@@ -1,8 +1,8 @@
 package com.paylink.billers.integration.electroco;
 
 import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.HttpLookup;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -39,34 +39,11 @@ public class RestElectroCoApi implements ElectroCoApi {
 
     @Override
     public Optional<ElectroCoBillAnswer> findBill(String meterNumber) {
-        return find(baseUrl + "/bills/{key}", meterNumber, ElectroCoBillAnswer.class);
+        return HttpLookup.find(http, "ELECTROCO", baseUrl + "/bills/{key}", meterNumber, ElectroCoBillAnswer.class);
     }
 
     @Override
     public Optional<ElectroCoPayAnswer> findPayment(String reference) {
-        return find(baseUrl + "/payments/{key}", reference, ElectroCoPayAnswer.class);
-    }
-
-    /** GET that treats 404 as "ElectroCo has no such record". */
-    private <T> Optional<T> find(String url, String key, Class<T> type) {
-
-        try {
-            return http.get()
-                    .uri(url, key)
-                    .exchange((request, response) -> {
-                        if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-                            return Optional.<T>empty();
-                        }
-
-                        if (!response.getStatusCode().is2xxSuccessful()) {
-                            throw new BillerTimeoutException("ELECTROCO", null);
-                        }
-
-                        return Optional.ofNullable(response.bodyTo(type));
-                    });
-
-        } catch (ResourceAccessException e) {
-            throw new BillerTimeoutException("ELECTROCO", e);
-        }
+        return HttpLookup.find(http, "ELECTROCO", baseUrl + "/payments/{key}", reference, ElectroCoPayAnswer.class);
     }
 }

@@ -1,8 +1,8 @@
 package com.paylink.billers.integration.topupnet;
 
 import com.paylink.billers.integration.BillerTimeoutException;
+import com.paylink.billers.integration.HttpLookup;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -39,24 +39,6 @@ public class RestTopUpNetApi implements TopUpNetApi {
 
     @Override
     public Optional<TopUpAnswer> findTopUp(String reference) {
-
-        try {
-            return http.get()
-                    .uri(baseUrl + "/topups/{reference}", reference)
-                    .exchange((request, response) -> {
-                        if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-                            return Optional.<TopUpAnswer>empty();
-                        }
-
-                        if (!response.getStatusCode().is2xxSuccessful()) {
-                            throw new BillerTimeoutException("TOPUPNET", null);
-                        }
-
-                        return Optional.ofNullable(response.bodyTo(TopUpAnswer.class));
-                    });
-
-        } catch (ResourceAccessException e) {
-            throw new BillerTimeoutException("TOPUPNET", e);
-        }
+        return HttpLookup.find(http, "TOPUPNET", baseUrl + "/topups/{key}", reference, TopUpAnswer.class);
     }
 }
