@@ -1,5 +1,6 @@
 package com.paylink.billers.integration.aquaco;
 
+import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerAdapter;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.billers.integration.InputData;
@@ -23,7 +24,8 @@ public class AquaCoAdapter implements BillerAdapter {
 
     public static final String CODE = "AQUACO";
 
-    private static final String PAID = "0";
+    private static final String SUCCESS_CODE = "0";
+    private static final String ACCOUNT_NOT_FOUND = "101";
 
     private final AquaCoApi api;
 
@@ -64,10 +66,15 @@ public class AquaCoAdapter implements BillerAdapter {
             return BillerResult.timeout();
         }
 
-        if (PAID.equals(code)) {
+        if (SUCCESS_CODE.equals(code)) {
             return BillerResult.success(SoapXml.text(answer, "ReceiptNo"));
         }
 
         return BillerResult.refused("AquaCo refused (" + code + "): " + SoapXml.text(answer, "ResultDesc"));
+    }
+
+    @Override
+    public BillLookup inquire(Map<String, String> input) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 }

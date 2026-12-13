@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -113,5 +114,22 @@ class CatalogServiceTest {
     void shouldNotFindUnknownService() {
 
         assertEquals(Optional.empty(), catalogService.billerCodeOf(999L));
+    }
+
+    @Test
+    void shouldGiveAvailableServiceForInquiry() {
+
+        when(serviceRepository.findById(ELECTRICITY_SERVICE)).thenReturn(Optional.of(electricity));
+
+        assertEquals(electricity, catalogService.availableService(ELECTRICITY_SERVICE));
+    }
+
+    @Test
+    void shouldRefuseInquiryForDisabledService() {
+
+        electricity.disable();
+        when(serviceRepository.findById(ELECTRICITY_SERVICE)).thenReturn(Optional.of(electricity));
+
+        assertThrows(ServiceNotAvailableException.class, () -> catalogService.availableService(ELECTRICITY_SERVICE));
     }
 }

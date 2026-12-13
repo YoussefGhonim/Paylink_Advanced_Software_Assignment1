@@ -1,5 +1,6 @@
 package com.paylink.billers.integration.aquaco;
 
+import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.billers.xml.SoapXml;
 import com.paylink.payments.application.port.BillerOutcome;
@@ -69,6 +70,39 @@ class AquaCoAdapterTest {
         AquaCoAdapter adapter = new AquaCoAdapter(xml -> "<html>Gateway error");
 
         assertEquals(BillerOutcome.TIMEOUT, adapter.pay(PAYMENT).outcome());
+    }
+
+    @Test
+    void shouldReadAmountDueFromAquaCoXml() {
+
+        AquaCoAdapter adapter = new AquaCoAdapter(xml -> {
+            sent.add(xml);
+            return SoapXml.envelope("BillInquiryResponse", Map.of("ResultCode", "0", "DueAmt", "180.00"));
+        });
+
+        BillLookup lookup = adapter.inquire(Map.of("account_number", "12345678"));
+
+        assertEquals(BillLookup.found(new BigDecimal("180.00")), lookup);
+        assertEquals("12345678", SoapXml.text(SoapXml.readBody(sent.get(0)), "AccountNo"));
+    }
+
+    @Test
+    void shouldReportUnknownAccount() {
+
+        AquaCoAdapter adapter = new AquaCoAdapter(xml ->
+                SoapXml.envelope("BillInquiryResponse", Map.of("ResultCode", "101")));
+
+        assertEquals(BillLookup.Status.NOT_FOUND, adapter.inquire(Map.of("account_number", "00000000")).status());
+    }
+
+    @Test
+    void shouldReportAquaCoUnavailableWhenInquiryTimesOut() {
+
+        AquaCoAdapter adapter = new AquaCoAdapter(xml -> {
+            throw new BillerTimeoutException("AQUACO", null);
+        });
+
+        assertEquals(BillLookup.Status.UNAVAILABLE, adapter.inquire(Map.of("account_number", "12345678")).status());
     }
 
     private AquaCoAdapter adapterAnswering(String code, String description, String receipt) {

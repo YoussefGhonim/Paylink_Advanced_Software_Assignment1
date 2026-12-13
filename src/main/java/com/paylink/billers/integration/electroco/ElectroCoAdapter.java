@@ -1,5 +1,6 @@
 package com.paylink.billers.integration.electroco;
 
+import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerAdapter;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.billers.integration.InputData;
@@ -7,6 +8,8 @@ import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 
 import org.springframework.stereotype.Component;
+
+import java.util.Map;
 
 /**
  * Adapter for ElectroCo (REST/JSON, amounts in pounds). Translates
@@ -54,5 +57,10 @@ public class ElectroCoAdapter implements BillerAdapter {
             case "REJECTED" -> BillerResult.refused("ElectroCo refused: " + answer.errorCode());
             default -> BillerResult.timeout();
         };
+    }
+
+    @Override
+    public BillLookup inquire(Map<String, String> input) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 }

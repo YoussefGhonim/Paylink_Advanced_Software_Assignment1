@@ -51,4 +51,10 @@ public class CatalogService {
                 .filter(BillerService::isAvailable)
                 .map(service -> service.getBiller().getCode());
     }
+
+    /** A service customers can pay right now, with its biller and input fields. */
+    @Transactional(readOnly = true)
+    public BillerService availableService(Long serviceId) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

@@ -1,5 +1,6 @@
 package com.paylink.billers.integration.topupnet;
 
+import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.payments.application.port.BillerOutcome;
 import com.paylink.payments.application.port.BillerPaymentRequest;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -54,6 +56,14 @@ class TopUpNetAdapterTest {
         }, CALLBACK);
 
         assertEquals(BillerOutcome.TIMEOUT, adapter.pay(RECHARGE).outcome());
+    }
+
+    @Test
+    void shouldLetCustomerChooseAmountSinceThereIsNoBill() {
+
+        BillLookup lookup = adapterAnswering(null).inquire(Map.of("phone_number", "01012345678"));
+
+        assertEquals(BillLookup.Status.NO_BILL, lookup.status());
     }
 
     private TopUpNetAdapter adapterAnswering(TopUpAnswer answer) {

@@ -1,5 +1,6 @@
 package com.paylink.billers.integration.electroco;
 
+import com.paylink.billers.integration.BillLookup;
 import com.paylink.billers.integration.BillerTimeoutException;
 import com.paylink.payments.application.port.BillerOutcome;
 import com.paylink.payments.application.port.BillerPaymentRequest;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,30 +21,35 @@ class ElectroCoAdapterTest {
 
     private static final BillerPaymentRequest PAYMENT = new BillerPaymentRequest(
             "PL-1", "ELECTROCO", 1L, "{\"meter_number\":\"12345678901\"}", new BigDecimal("350.00"));
+    private static final Map<String, String> METER = Map.of("meter_number", "12345678901");
 
-    private final List<ElectroCoPayCall> calls = new ArrayList<>();
+    private final FakeElectroCo electroCo = new FakeElectroCo();
+    private final ElectroCoAdapter adapter = new ElectroCoAdapter(electroCo);
 
     @Test
     void shouldSendElectroCoItsOwnFields() {
 
-        adapterAnswering(new ElectroCoPayAnswer("PL-1", "PAID", "ELC-1", null)).pay(PAYMENT);
+        electroCo.payAnswer = new ElectroCoPayAnswer("PL-1", "PAID", "ELC-1", null);
 
-        assertEquals(List.of(new ElectroCoPayCall("12345678901", new BigDecimal("350.00"), "PL-1")), calls);
+        adapter.pay(PAYMENT);
+
+        assertEquals(List.of(new ElectroCoPayCall("12345678901", new BigDecimal("350.00"), "PL-1")), electroCo.calls);
     }
 
     @Test
     void shouldTurnPaidIntoSuccessWithReceipt() {
 
-        BillerResult result = adapterAnswering(new ElectroCoPayAnswer("PL-1", "PAID", "ELC-1", null)).pay(PAYMENT);
+        electroCo.payAnswer = new ElectroCoPayAnswer("PL-1", "PAID", "ELC-1", null);
 
-        assertEquals(BillerResult.success("ELC-1"), result);
+        assertEquals(BillerResult.success("ELC-1"), adapter.pay(PAYMENT));
     }
 
     @Test
     void shouldTurnRejectedIntoRefused() {
 
-        BillerResult result = adapterAnswering(
-                new ElectroCoPayAnswer("PL-1", "REJECTED", null, "METER_NOT_FOUND")).pay(PAYMENT);
+        electroCo.payAnswer = new ElectroCoPayAnswer("PL-1", "REJECTED", null, "METER_NOT_FOUND");
+
+        BillerResult result = adapter.pay(PAYMENT);
 
         assertEquals(BillerOutcome.REFUSED, result.outcome());
         assertTrue(result.message().contains("METER_NOT_FOUND"));
@@ -51,9 +59,7 @@ class ElectroCoAdapterTest {
     void shouldTurnLateAnswerIntoTimeout() {
 
         // hard case #2: ElectroCo answers after 12 seconds, PayLink stopped waiting at 10
-        ElectroCoAdapter adapter = new ElectroCoAdapter(call -> {
-            throw new BillerTimeoutException("ELECTROCO", null);
-        });
+        electroCo.late = true;
 
         assertEquals(BillerOutcome.TIMEOUT, adapter.pay(PAYMENT).outcome());
     }
@@ -64,17 +70,59 @@ class ElectroCoAdapterTest {
         BillerPaymentRequest noMeter = new BillerPaymentRequest(
                 "PL-2", "ELECTROCO", 1L, "{}", new BigDecimal("350.00"));
 
-        BillerResult result = adapterAnswering(new ElectroCoPayAnswer("PL-2", "PAID", "ELC-2", null)).pay(noMeter);
-
-        assertEquals(BillerOutcome.REFUSED, result.outcome());
-        assertEquals(List.of(), calls);
+        assertEquals(BillerOutcome.REFUSED, adapter.pay(noMeter).outcome());
+        assertEquals(List.of(), electroCo.calls);
     }
 
-    private ElectroCoAdapter adapterAnswering(ElectroCoPayAnswer answer) {
+    @Test
+    void shouldReadAmountDueFromElectroCo() {
 
-        return new ElectroCoAdapter(call -> {
+        electroCo.bill = new ElectroCoBillAnswer("12345678901", new BigDecimal("350.00"), "EGP");
+
+        assertEquals(BillLookup.found(new BigDecimal("350.00")), adapter.inquire(METER));
+    }
+
+    @Test
+    void shouldReportUnknownMeter() {
+
+        assertEquals(BillLookup.Status.NOT_FOUND, adapter.inquire(METER).status());
+    }
+
+    @Test
+    void shouldReportElectroCoUnavailableWhenInquiryTimesOut() {
+
+        electroCo.late = true;
+
+        assertEquals(BillLookup.Status.UNAVAILABLE, adapter.inquire(METER).status());
+    }
+
+    /** A fake ElectroCo wire: answers what the test sets, or is too late. */
+    private static final class FakeElectroCo implements ElectroCoApi {
+
+        private final List<ElectroCoPayCall> calls = new ArrayList<>();
+        private ElectroCoPayAnswer payAnswer;
+        private ElectroCoBillAnswer bill;
+        private boolean late;
+
+        @Override
+        public ElectroCoPayAnswer pay(ElectroCoPayCall call) {
+
+            if (late) {
+                throw new BillerTimeoutException("ELECTROCO", null);
+            }
+
             calls.add(call);
-            return answer;
-        });
+            return payAnswer;
+        }
+
+        @Override
+        public Optional<ElectroCoBillAnswer> findBill(String meterNumber) {
+
+            if (late) {
+                throw new BillerTimeoutException("ELECTROCO", null);
+            }
+
+            return Optional.ofNullable(bill);
+        }
     }
 }

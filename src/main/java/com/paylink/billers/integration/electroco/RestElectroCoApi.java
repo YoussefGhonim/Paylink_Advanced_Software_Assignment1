@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.util.Optional;
+
 /** Calls ElectroCo's REST/JSON API over HTTP. */
 public class RestElectroCoApi implements ElectroCoApi {
 
@@ -32,5 +34,10 @@ public class RestElectroCoApi implements ElectroCoApi {
         } catch (ResourceAccessException e) {
             throw new BillerTimeoutException("ELECTROCO", e);
         }
+    }
+
+    @Override
+    public Optional<ElectroCoBillAnswer> findBill(String meterNumber) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 }
