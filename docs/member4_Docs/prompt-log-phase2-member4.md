@@ -17,3 +17,31 @@ The long handover prompt is saved as `docs/member4_Docs/handover-prompt-member4.
 | 2026-12-13 | Youssef | DevOps | Claude Opus 5.5 | "Yes It all succeded: [...] Proceed if that is right" | Step 5: OpenAPI (springdoc config + public read-only docs chain @Order(7)), CD workflow on a self-hosted Windows runner (keep previous image, build, compose up, health check, automatic rollback), fixed compose project name, deployment and rollback guide, README with two commands. | Accepted. Changed: the AI's first README example used curl with only the X-XSRF-TOKEN header, which fails because the CSRF cookie must be sent too; replaced with a PowerShell session example. |
 | 2026-12-13 | Youssef | DevOps | Claude Opus 5.5 | "The docker is running and "docker version" prints the version right, what should I do now" | Without the log, the AI guessed the cause (PowerShell 5.1 treating redirected docker output as an error) and changed every step to check docker's result itself. | Rejected as the fix: the guess was wrong; the next run failed the same way. Lesson: give the AI the real log, not a summary. (The changes were kept because they are still safer.) |
 | 2026-12-13 | Youssef | DevOps | Claude Opus 5.5 | (pasted the failing step log) "cannot be loaded because running scripts is disabled on this system" | Real cause: the Windows execution policy blocks the .ps1 files the runner creates. Fix: run the steps with `powershell -NoProfile -ExecutionPolicy Bypass`, instead of changing the laptop's policy for every script. | Accepted. This is my "improved prompting" example: the first prompt had no log and got a wrong guess; the second prompt had the exact error and got the right fix at once. |
+| 2026-12-13 | Youssef | Docs | Claude Opus 5.5 | (after CD run #3 succeeded) "Proceed if that is right" | Step 6: ADR-002 (direct calls vs Spring events vs RabbitMQ), quality analysis, deployment comparison (prices looked up on the web and marked as estimates), Observer pattern note, table of the 8 hard cases with their tests, messages for the team, `/docs/prompt-log.md` index. | Accepted. Changed: the performance number is left "not measured yet" until the load test runs; I did not want an invented number in the report. |
+
+## AI suggestions fixed or changed
+
+| # | AI suggestion | What was wrong | What I did |
+| --- | --- | --- | --- |
+| 1 | Upload my whole Maven folder (149 MB) so the AI could compile | Far too slow on my connection; wasted time | Rejected: I run every build on my laptop and paste the result |
+| 2 | `spring-boot-starter-amqp` for RabbitMQ | In Spring Boot 4.2 that is generic AMQP 1.0; the RabbitMQ classes were missing and the build failed | Fixed: `spring-boot-starter-rabbitmq` |
+| 3 | Save notifications inside the payment's transaction (first design) | A notification database error could roll back a payment (against hard case 5) | Fixed: publish after commit, `REQUIRES_NEW` for notifications |
+| 4 | `ON DELETE CASCADE` on `notifications.payment_id` to fix PaymentFlowIT | Deleting a payment would silently delete its message history | Rejected: one clean-up line in the test instead |
+| 5 | CD fix by guessing "PowerShell 5.1 redirect problem" without the log | Wrong cause; the run failed the same way | Rejected; the real cause (execution policy) came from the log |
+| 6 | README example with `curl` and only the `X-XSRF-TOKEN` header | Fails: the CSRF cookie must be sent too | Fixed: PowerShell session example |
+| 7 | Leave out "using Claude Opus 5.5" in commit messages (my own request) | The brief (section 5) requires naming the AI tool when it wrote most of a change | Changed back: the AI checked the brief and I added the tool name again |
+
+## Evidence of improved prompting
+
+1. **CD failure (13 Dec).** Prompt 1: "The docker is running and docker version prints the version
+   right, what should I do now" (no log) -> the AI guessed and was wrong. Prompt 2: I pasted the
+   failing step's log ("running scripts is disabled on this system") -> exact cause and a one-line
+   fix that worked (CD run #3 green). Lesson: always give the real error text.
+2. **Build failure (13 Dec).** Instead of "it doesn't work", I pasted the full Maven output.
+   The AI saw from the downloaded file names that my `pom.xml` still had the old starter and that
+   one file in my Maven folder was empty, and gave two precise fixes.
+
+## Commits written mostly by AI without the tool name in the message
+
+These commits were written mostly with Claude Opus 5.5 but the message missed "using Claude Opus 5.5"
+(brief section 5): `8050e15`, `4b0791e`, `2531a60`, `ea3370d`, `30d3705`, `6eacfcf`, `584a595`, `54ba4a0`.
