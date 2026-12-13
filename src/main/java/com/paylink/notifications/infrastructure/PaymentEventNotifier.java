@@ -33,16 +33,21 @@ public class PaymentEventNotifier implements PaymentNotifier {
     @Override
     public void notifyCustomer(Payment payment) {
         PaymentMessage message = PaymentMessage.from(payment);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    publishSafely(message);
-                }
-            });
-        } else {
-            publishSafely(message);
+        runAfterCommit(() -> publishSafely(message));
+    }
+
+    /** Runs the action when the current transaction commits, or at once if there is no transaction. */
+    private static void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
         }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     private void publishSafely(PaymentMessage message) {

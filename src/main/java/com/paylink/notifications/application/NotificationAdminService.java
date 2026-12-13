@@ -37,10 +37,7 @@ public class NotificationAdminService {
 
     @Transactional
     public ProviderState switchProvider(Long adminId, NotificationChannel channel, boolean down) {
-        FakeMessageSender provider = providers.stream()
-                .filter(p -> p.channel() == channel)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No provider for " + channel));
+        FakeMessageSender provider = providerFor(channel);
         boolean wasDown = provider.isDown();
         provider.setDown(down);
         auditService.recordAction(adminId, "SWITCH_NOTIFICATION_PROVIDER", "NOTIFICATION_PROVIDER", NO_ROW,
@@ -50,6 +47,13 @@ public class NotificationAdminService {
 
     public List<NotificationView> notificationsOfPayment(Long paymentId) {
         return repository.findByPaymentIdOrderByIdAsc(paymentId).stream().map(NotificationView::from).toList();
+    }
+
+    private FakeMessageSender providerFor(NotificationChannel channel) {
+        return providers.stream()
+                .filter(p -> p.channel() == channel)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No provider for " + channel));
     }
 
     private static String json(NotificationChannel channel, boolean down) {
