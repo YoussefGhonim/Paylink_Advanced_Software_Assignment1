@@ -13,6 +13,6 @@ public final class ElectroCoV2Signing {
     }
 
     public static String canonical(String method, String path, String body) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return method + "\n" + path + "\n" + (body == null ? "" : body);
     }
 }

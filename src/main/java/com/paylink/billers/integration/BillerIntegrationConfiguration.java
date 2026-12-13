@@ -5,8 +5,10 @@ import com.paylink.billers.integration.aquaco.AquaCoApi;
 import com.paylink.billers.integration.aquaco.RestAquaCoApi;
 import com.paylink.billers.integration.electroco.ElectroCoApi;
 import com.paylink.billers.integration.electroco.RestElectroCoApi;
+import com.paylink.billers.integration.electroco.v2.RestElectroCoV2Api;
 import com.paylink.billers.integration.topupnet.RestTopUpNetApi;
 import com.paylink.billers.integration.topupnet.TopUpNetApi;
+import com.paylink.billers.signing.HmacSigner;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -52,11 +54,23 @@ public class BillerIntegrationConfiguration {
                 .toList());
     }
 
+    /**
+     * ElectroCo's API version. v2 (the change request: new field names,
+     * piasters, signed requests) is the default; v1 can still be chosen.
+     * Only this choice changes: the ElectroCo adapter stays the same.
+     */
     @Bean
     ElectroCoApi electroCoApi(
             RestClient billerRestClient,
-            @Value("${paylink.billers.electroco.url:http://localhost:${server.port:8080}/mock/electroco}") String url) {
-        return new RestElectroCoApi(billerRestClient, url);
+            @Value("${paylink.billers.electroco.url:http://localhost:${server.port:8080}/mock/electroco}") String url,
+            @Value("${paylink.billers.electroco.version:v2}") String version,
+            @Value("${paylink.billers.electroco.signing-secret:electroco-demo-secret}") String secret) {
+
+        return switch (version) {
+            case "v1" -> new RestElectroCoApi(billerRestClient, url);
+            case "v2" -> new RestElectroCoV2Api(billerRestClient, url, new HmacSigner(secret));
+            default -> throw new IllegalStateException("Unknown ElectroCo API version " + version);
+        };
     }
 
     @Bean

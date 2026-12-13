@@ -18,23 +18,35 @@ public final class ElectroCoV2Translator {
 
     /** 350.00 pounds becomes 35000 piasters. A part of a piaster is refused, never rounded. */
     public static long toPiasters(BigDecimal pounds) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        try {
+            return pounds.movePointRight(2).longValueExact();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("Amount " + pounds + " is not a whole number of piasters", e);
+        }
     }
 
     /** 35050 piasters becomes 350.50 pounds. */
     public static BigDecimal toPounds(long piasters) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return BigDecimal.valueOf(piasters, 2);
     }
 
     public static V2PaymentRequest toV2(ElectroCoPayCall call) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return new V2PaymentRequest(call.meterNumber(), toPiasters(call.amount()), call.reference());
     }
 
     public static ElectroCoPayAnswer fromV2(V2PaymentResult result) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String status = switch (String.valueOf(result.result())) {
+            case "ACCEPTED" -> "PAID";
+            case "DECLINED" -> "REJECTED";
+            default -> "UNKNOWN";
+        };
+
+        return new ElectroCoPayAnswer(result.clientReference(), status, result.receiptId(), result.declineCode());
     }
 
     public static ElectroCoBillAnswer fromV2(V2Bill bill) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return new ElectroCoBillAnswer(bill.meterId(), toPounds(bill.duePiasters()), bill.currency());
     }
 }
