@@ -35,6 +35,6 @@ public class CatalogController {
 
     @PostMapping("/inquiry")
     public BillQuote inquire(@Valid @RequestBody BillInquiryRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return inquiryService.inquire(request.serviceId(), request.inputData(), request.amount());
     }
 }

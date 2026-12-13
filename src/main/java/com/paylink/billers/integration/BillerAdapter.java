@@ -25,6 +25,6 @@ public interface BillerAdapter {
      * recharge, keep this default: the customer chooses the amount.
      */
     default BillLookup inquire(Map<String, String> input) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return BillLookup.noBill();
     }
 }

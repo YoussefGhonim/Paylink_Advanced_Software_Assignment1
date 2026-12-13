@@ -2,6 +2,7 @@ package com.paylink.billers.integration.electroco;
 
 import com.paylink.billers.integration.BillerTimeoutException;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -38,6 +39,24 @@ public class RestElectroCoApi implements ElectroCoApi {
 
     @Override
     public Optional<ElectroCoBillAnswer> findBill(String meterNumber) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        try {
+            return http.get()
+                    .uri(baseUrl + "/bills/{meterNumber}", meterNumber)
+                    .exchange((request, response) -> {
+                        if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                            return Optional.empty();
+                        }
+
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw new BillerTimeoutException("ELECTROCO", null);
+                        }
+
+                        return Optional.ofNullable(response.bodyTo(ElectroCoBillAnswer.class));
+                    });
+
+        } catch (ResourceAccessException e) {
+            throw new BillerTimeoutException("ELECTROCO", e);
+        }
     }
 }

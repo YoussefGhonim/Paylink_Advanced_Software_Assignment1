@@ -61,6 +61,20 @@ public class ElectroCoAdapter implements BillerAdapter {
 
     @Override
     public BillLookup inquire(Map<String, String> input) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String meterNumber = input.get("meter_number");
+
+        if (meterNumber == null || meterNumber.isBlank()) {
+            return BillLookup.notFound("Meter number is missing");
+        }
+
+        try {
+            return api.findBill(meterNumber)
+                    .map(bill -> BillLookup.found(bill.amountDue()))
+                    .orElseGet(() -> BillLookup.notFound("ElectroCo does not know this meter"));
+
+        } catch (BillerTimeoutException e) {
+            return BillLookup.unavailable();
+        }
     }
 }

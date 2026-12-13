@@ -55,6 +55,9 @@ public class CatalogService {
     /** A service customers can pay right now, with its biller and input fields. */
     @Transactional(readOnly = true)
     public BillerService availableService(Long serviceId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        return (serviceId == null ? Optional.<BillerService>empty() : serviceRepository.findById(serviceId))
+                .filter(BillerService::isAvailable)
+                .orElseThrow(() -> new ServiceNotAvailableException(serviceId));
     }
 }

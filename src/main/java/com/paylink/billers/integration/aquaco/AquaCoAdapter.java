@@ -11,6 +11,7 @@ import com.paylink.payments.application.port.BillerResult;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Element;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -75,6 +76,33 @@ public class AquaCoAdapter implements BillerAdapter {
 
     @Override
     public BillLookup inquire(Map<String, String> input) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        String account = input.get("account_number");
+
+        if (account == null || account.isBlank()) {
+            return BillLookup.notFound("Account number is missing");
+        }
+
+        try {
+            Element answer = SoapXml.readBody(
+                    api.send(SoapXml.envelope("BillInquiryRequest", Map.of("AccountNo", account))));
+            String code = SoapXml.text(answer, "ResultCode");
+
+            if (ACCOUNT_NOT_FOUND.equals(code)) {
+                return BillLookup.notFound("AquaCo does not know this account");
+            }
+
+            String due = SoapXml.text(answer, "DueAmt");
+
+            if (SUCCESS_CODE.equals(code) && due != null) {
+                return BillLookup.found(new BigDecimal(due));
+            }
+
+            return BillLookup.unavailable();
+
+        } catch (BillerTimeoutException | IllegalArgumentException e) {
+            // no answer, unreadable XML, or a DueAmt that is not a number
+            return BillLookup.unavailable();
+        }
     }
 }
