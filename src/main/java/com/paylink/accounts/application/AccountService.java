@@ -157,12 +157,6 @@ private void validateAdminActor(Long adminId) {
                 "Blocked administrators cannot verify customers");
     }
 }
-private UserAccount findCustomer(Long customerId) {
-
-    return userRepository.findById(customerId)
-            .orElseThrow(() -> new IllegalArgumentException(
-                    "Customer not found"));
-}
 
 private void auditVerification(
         Long customerId, Long adminId) {
