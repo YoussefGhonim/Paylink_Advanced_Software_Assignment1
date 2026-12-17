@@ -1,4 +1,4 @@
-PayLink — Phase 1 AI Prompt Log
+PayLink — AI Prompt Log (Phase 1 & Phase 2)
 
 **Authors: Yahia Ahmed; Youssef Ghonim; Sandra Fahmy; Menna Ehab**
 
@@ -11,6 +11,8 @@ Section 2 (Youssef Ghonim, Member 4 – DevOps, Backend Setup and Integration) i
 Section 3 (Sandra Fahmy, Member 2 – System Behavior and UML) quotes actual user messages from the PayLink Claude conversation verbatim (including spelling; one message typed in Arabizi is given with an English gloss); answer summaries are paraphrases. The tool is Claude (claude.ai); the model shown is the configured model, Claude Sonnet 5.5 (model ID claude-sonnet-5-5), and the model that served an individual reply may have differed. Verdicts describe documented review outcomes, not TA approval.
 
 Section 4 (Menna Ehab, Member 3 – Architecture and Database) presents the author's messages from the PayLink Claude conversation translated into English; answer summaries are paraphrases. The tool is Claude (claude.ai); the model shown is the configured model, Claude Sonnet 5.5 (model ID claude-sonnet-5-5), and the model that served an individual reply may have differed. Verdicts describe documented review outcomes, not TA approval.
+
+Section 5 adds Yahia Ahmed’s Phase 2 implementation log. Its prompts are professional paraphrases of the original conversation and terminal outputs, not verbatim transcripts. The Phase 1 entries remain unchanged.
 
 # 1. Member entries — Yahia Ahmed (Requirements and documentation)
 
@@ -253,3 +255,65 @@ Corrections to both files after Member 2’s cross-check.
 Cross-check of Member 1’s assumptions against the ER diagram.
 
 **Note: The AI’s suggestions were reviewed against the requirements pack, the brief and the class diagram. The AI did not render the ER diagram. The author opened it in the Mermaid Preview extension, and Member 2 reported rendering the first version (19 tables, no syntax errors); the corrected version should be re-rendered by the author before the diagram is reported as verified.**
+
+---
+
+# 5. Member entries — Yahia Ahmed (Phase 2: Accounts, Wallet and Ledger)
+
+**Author:** Yahia Ahmed (Member 1 — Accounts, Wallet and Ledger)  
+**Implementation dates:** 6–9 December 2026  
+**AI tool and model:** ChatGPT, GPT-6.2 (as recorded in Git commit messages)
+
+**Evidence note:** Prompts below are professionally reformulated from the supplied Phase 2 conversation, including terminal outputs, code excerpts and follow-up instructions. They are not verbatim historical prompts. Dates refer to implementation and verification dates, and the model is identified by Git commit messages. Answer summaries and corrections are supported by the conversation and recorded commits. No tests were rerun for this document.
+
+| Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict and why |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6 Dec 2026 | Yahia Ahmed | Database and domain implementation | ChatGPT; GPT-6.2 | Act as a Spring Boot backend developer. Based on our PayLink ER design, implement the accounts, wallets and audit database foundation using PostgreSQL, Flyway and JPA. Use exact decimal money types and keep account roles and verification levels consistent with our design. Provide migrations, entities and repositories. | Added account and audit database foundation and account/wallet entities and repositories (`eb60918`, `9e3fe67`). | Accepted: establishes the persistence foundation without storing mutable wallet balances. |
+| 7 Dec 2026 | Yahia Ahmed | TDD — customer registration and verification | ChatGPT; GPT-6.2 | Help me implement customer registration and verification using TDD. Start with failing JUnit tests, then implement the minimum service logic and refactor. New customers must be BASIC, receive a wallet and have registration audited. Verification must respect the account rules. | Separate red, green and refactor commits for registration (`898e036`, `cc0da90`, `39f9a4f`) and verification (`81bf1bd`, `ce940d6`, `18dcbd7`). | Accepted: preserves the required TDD sequence; the commit sequence records the development stages. |
+| 7 Dec 2026 | Yahia Ahmed | TDD — wallet and ledger | ChatGPT; GPT-6.2 | Implement wallet top-up using red-green-refactor. Use BigDecimal and append ledger entries instead of overwriting balances. Then implement available and held balances, transaction history, reservation, capture and release. Prevent insufficient funds and repeated capture or release. Return service code and tests. | Wallet top-up TDD commits (`12751d1`, `b189114`, `8124919`), ledger balance and history (`357ddf6`), reservation (`5d8c2e7`) and capture/release (`2b3dacb`). | Accepted: supports ledger-derived balances and the payment module's hold lifecycle. |
+| 7 Dec 2026 | Yahia Ahmed | Funding and settlement | ChatGPT; GPT-6.2 | Implement simulated card and agent cash funding with persistent funding references to prevent duplicate top-ups. Implement atomic settlement that captures held funds and distributes service fees and agent commission. Use exact decimal arithmetic and add unit tests. | Funding services and duplicate protection (`30893ba`, `992c8d7`), fee allocation and settlement (`b59bf77`, `abe2397`). | Accepted with later fixes: the commission configuration and platform wallet validation were improved during integration. |
+| 8 Dec 2026 | Yahia Ahmed | API and security | ChatGPT; GPT-6.2 | Implement REST endpoints for registration, verification, blocking, wallet balance/history and card/cash top-up. Use Spring Security, BCrypt, role-based authorization and wallet ownership checks. Add CSRF protection for state-changing requests and service-level authorization tests. | Registration and security endpoints, wallet ownership tests, exception handling, CSRF and service-level verification authorization (`0277c22`, `0a9d14b`, `7f57d87`, `4af30ba`, `5a5fcd0`, `61793c2`, `fb871db`, `f50e019`). | Accepted: security checks are represented in code and tests; runtime verification is separate. |
+| 8 Dec 2026 | Yahia Ahmed | Integration testing | ChatGPT; GPT-6.2 | Add PostgreSQL integration tests for Flyway migrations, account persistence, wallet and ledger persistence, transaction rollback and concurrent overspending. Keep tests isolated and verify that simultaneous reservations cannot create a negative balance. | Added database, account, wallet, rollback and concurrency integration tests (`1ef6dd9`, `b6d6e7c`, `78ac174`, `16c0227`, `ceb9e3c`). | Accepted with later concurrency improvements; no new test execution claimed here. |
+| 8 Dec 2026 | Yahia Ahmed | Refactoring — registration | ChatGPT; GPT-6.2 | Review AccountService.registerCustomer for duplicated logic. Remove redundant validation without removing phone/national ID uniqueness checks, password validation, wallet creation or audit logging. Return the corrected method. | Removed the second identical validateUniqueCustomer call and cleaned up registration (`3c281c4`). | Fixed: duplicate validation was unnecessary and could cause redundant database queries. |
+| 8 Dec 2026 | Yahia Ahmed | Integration fix — commission configuration | ChatGPT; GPT-6.2 | Review FeeCalculator and PaymentSettlementService against the brief. The default agent commission is 40%, but business values must be configurable. Remove the hardcoded rate, accept a BigDecimal rate from the payment module, validate it between zero and one and update tests. | Removed AGENT_RATE constant, passed commissionRate through settlement, added validation and expanded tests (`0d6745f`). | Fixed: a hardcoded 40% prevented configuration changes without code changes. |
+| 8 Dec 2026 | Yahia Ahmed | Integration fix — account suspension | ChatGPT; GPT-6.2 | Separate temporary velocity suspension from permanent support blocking. Suspended customers should still authenticate and read wallet information, but must not start new holds or top-ups. Existing holds must still be captured or released. Add a migration and tests and prevent a shorter suspension from replacing a longer one. | Introduced suspended_until, separate status checks, wallet restrictions and tests (`53b8c78`, migration V5). | Fixed: the previous blockUntil implementation combined temporary and permanent blocking. The top-up restriction is an additional team design decision to confirm. |
+| 8 Dec 2026 | Yahia Ahmed | Integration fix — platform wallet | ChatGPT; GPT-6.2 | Review settlement wallet validation. Do not treat every FINANCE wallet as the platform wallet. Provision a dedicated platform account and wallet using Flyway, expose a lookup service and ensure settlement rejects ordinary finance wallets. Add tests. | Added platform account marker, migration V6, PlatformWalletService and stricter settlement validation (`5a54bdf`). | Fixed: checking the FINANCE role alone did not identify the dedicated platform fee recipient. |
+| 9 Dec 2026 | Yahia Ahmed | Integration fix — concurrency | ChatGPT; GPT-6.2 | Review concurrent account status changes and wallet operations. Ensure verification and status changes coordinate with wallet locking and refresh account state after acquiring the lock so stale JPA entities cannot bypass restrictions. Extend unit and PostgreSQL concurrency tests. | Updated AccountService and WalletService to refresh account state and use the locked status-change path for verification; extended tests (`96e0d38`). | Fixed: wallet locking alone did not guarantee fresh account status in the persistence context. |
+| 9 Dec 2026 | Yahia Ahmed | Integration handover | ChatGPT; GPT-6.2 | Update Member 1 handover for the payment module. Document hold, capture, release, atomic settlement, configurable commission, platform wallet lookup, temporary suspension and transaction boundaries. Explain that Unknown payments keep funds held and external biller calls must not hold wallet locks. | Updated MEMBER_1_HANDOVER.md (`f7a4e8a`) with service contracts and integration responsibilities. | Accepted: documents integration boundaries; team agreement and runtime behavior must be verified separately. |
+| 6 Dec 2026 | Yahia Ahmed | Design review — ERD alignment | ChatGPT; GPT-6.2 | Review the existing PayLink repository and ERD before implementing my accounts and wallet module. Adapt your earlier ledger proposal to the agreed schema and layered module structure; do not redesign teammates’ tables. | The AI initially proposed availableDelta and heldDelta columns. After inspecting the ERD it revised the design to signed amount and AVAILABLE/HELD bucket entries, with separate wallet holds. | Fixed: the initial proposal did not match the agreed ERD. Two entries for a hold now follow the team’s design. |
+| 6 Dec 2026 | Yahia Ahmed | Environment and team scope | ChatGPT; GPT-6.2 | Interpret the terminal output showing Java and Maven working but Docker unavailable. Member 4 owns Docker; continue my implementation without modifying deployment files and distinguish unit testing from database integration testing. | The AI initially recommended installing Docker Desktop. After I clarified the team responsibilities, it revised the plan to use local unit tests and coordinate PostgreSQL execution with Member 4. | Fixed: the original environment plan unnecessarily assigned DevOps setup to Member 1. Database testing remained pending. |
+| 8 Dec 2026 | Yahia Ahmed | Build and lint verification | ChatGPT; GPT-6.2 | Review the Maven Checkstyle errors from my terminal. Correct the remaining formatting and import violations without changing business behavior. Give targeted edits and repeat verification until the full build passes. | Initial lint corrections left 12 violations, then 6. Further corrections resolved all 21 original violations; 137 standard tests passed and the build succeeded (`b78e5c9`). | Fixed: the first corrections were incomplete; repeated terminal feedback was necessary to achieve zero violations. |
+
+## Evidence of corrections and improved prompting
+
+The following corrections are documented in the supplied conversation and commit outputs. The earlier implementation was reviewed during AI-assisted development; the transcript does not establish who originally typed every defective line.
+
+| Correction | Earlier implementation | Revised implementation | Evidence |
+| --- | --- | --- | --- |
+| Registration | Two identical uniqueness validation calls | One validation call; other registration steps retained | `3c281c4` |
+| Commission | Hardcoded 0.40 constant | Configurable rate argument with validation and tests | `0d6745f` |
+| Suspension | Temporary and permanent blocking shared status logic | Separate suspendedUntil and permanent block status | `53b8c78` |
+| Platform wallet | FINANCE role alone accepted | Dedicated platform marker, lookup and migration | `5a54bdf` |
+| Concurrency | Account status could be read from an existing JPA entity | Refresh account after locking and coordinate status changes | `96e0d38` |
+
+## Original interaction evidence (selected excerpts)
+
+- **Scope correction:** “my team member (4) is the one wh handeled docker me as memebr 1 didnt install docker” — the AI revised its environment plan.
+- **Design correction:** “i dont see that it make sense that blocking is temproral i suggest that leave the block forever and do a suspenstion that is for a while after doing a violation” — the AI agreed to separate permanent blocking and temporary suspension.
+- **Approval to implement:** “okay we agreed , lets fix th issues and add those edits and other member will countiue based on my work” — the AI produced the integration correction plan.
+- **Terminal evidence:** `BUILD SUCCESS` on 6 December at 22:18:37; subsequent Checkstyle outputs reported 12 and 6 remaining violations before the successful full build. The final conversation reports 175 passing standard tests.
+
+## Contribution summary
+
+- Accounts and Wallet implementation, including ledger-derived balances and audit logging.
+- Three documented TDD commit sequences: registration, verification and wallet top-up.
+- Funding idempotency, hold lifecycle, atomic settlement and fee allocation.
+- REST API, authentication, authorization and CSRF protection.
+- PostgreSQL integration tests, rollback and concurrency tests.
+- Integration corrections and handover documentation.
+
+**Log totals:** 15 entries, including 8 fixed or revised suggestions. These counts describe the selected entries, not every interaction in the original conversation.
+
+**Verification at handover:** 175 standard tests passed (up from 137), zero Checkstyle violations, both GitHub checks passed, six correction/documentation commits pushed, PR #4 opened. Reviewer approval and merge were pending at the recorded time. PostgreSQL integration tests and cross-module verification remained outstanding.
+
+**Before submission:** Preserve the evidence note, confirm the dates and merge this section into the team’s `/docs/prompt-log.md` without replacing Phase 1 or other members’ contributions.
