@@ -5,13 +5,13 @@ import com.paylink.accounts.application.WalletBalance;
 import com.paylink.accounts.application.WalletService;
 import com.paylink.accounts.domain.UserAccount;
 import com.paylink.accounts.infrastructure.WalletRepository;
+import com.paylink.billers.integration.BillerAdapter;
 import com.paylink.fees.domain.FeeRule;
 import com.paylink.fees.infrastructure.FeeRuleRepository;
 import com.paylink.payments.application.PayCommand;
 import com.paylink.payments.application.PaymentResult;
 import com.paylink.payments.application.PaymentService;
-import com.paylink.payments.application.port.BillerCatalog;
-import com.paylink.payments.application.port.BillerGateway;
+import com.paylink.payments.application.port.BillerPaymentRequest;
 import com.paylink.payments.application.port.BillerResult;
 import com.paylink.payments.domain.PaymentStatus;
 
@@ -22,13 +22,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,24 +56,28 @@ class PaymentFlowIT {
             new AtomicReference<>(BillerResult.success("ELC-IT"));
 
     /**
-     * Test billers until Member 3's are ready. If Member 3 later adds a
-     * @Primary biller too, remove these two beans.
+     * A test biller adapter for TESTBILLER (the biller of test service 9001,
+     * see src/test/resources/db/testdata). The real gateway and adapter
+     * factory (Member 3) pick it like any other adapter.
      */
     @TestConfiguration
     static class TestBillers {
 
         @Bean
-        @Primary
-        BillerCatalog testBillerCatalog() {
-            return serviceId -> SERVICE.equals(serviceId)
-                    ? Optional.of("ELECTROCO")
-                    : Optional.empty();
-        }
+        BillerAdapter testBillerAdapter() {
 
-        @Bean
-        @Primary
-        BillerGateway testBillerGateway() {
-            return request -> NEXT_ANSWER.get();
+            return new BillerAdapter() {
+
+                @Override
+                public String billerCode() {
+                    return "TESTBILLER";
+                }
+
+                @Override
+                public BillerResult pay(BillerPaymentRequest request) {
+                    return NEXT_ANSWER.get();
+                }
+            };
         }
     }
 
