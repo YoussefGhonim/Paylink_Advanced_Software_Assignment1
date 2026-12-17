@@ -2,7 +2,7 @@ PayLink — AI Prompt Log (Phase 1 & Phase 2)
 
 **Authors: Yahia Ahmed; Youssef Ghonim; Sandra Fahmy; Menna Ehab**
 
-**Updated: 17 December 2026**
+**Updated: 25 November 2026**
 
 This log merges the entries of four team members. Section 1 (Yahia Ahmed) quotes actual user messages from the PayLink ChatGPT conversation verbatim (including spelling), with the explicitly labeled excerpt in review A; answer summaries are paraphrases. The model identifier (GPT-6.2) for Yahia’s entries was confirmed by the author. Verdicts describe the documented review outcomes, not TA approval.
 
@@ -260,8 +260,8 @@ Cross-check of Member 1’s assumptions against the ER diagram.
 
 # 5. Member entries — Yahia Ahmed (Phase 2: Accounts, Wallet and Ledger)
 
-**Author:** Yahia Ahmed (Member 1 — Accounts, Wallet and Ledger)
-**Implementation dates:** 6–9 December 2026; report and follow-up verification: 17 December 2026
+**Author:** Yahia Ahmed (Member 1 — Accounts, Wallet and Ledger)  
+**Implementation dates:** 6–9 December 2026  
 **AI tool and model:** ChatGPT, GPT-6.2 (as recorded in Git commit messages)
 
 **Evidence note:** Prompts below are professionally reformulated from the supplied Phase 2 conversation, including terminal outputs, code excerpts and follow-up instructions. They are not verbatim historical prompts. Dates refer to implementation and verification dates, and the model is identified by Git commit messages. Answer summaries and corrections are supported by the conversation and recorded commits. No tests were rerun for this document.
@@ -283,13 +283,6 @@ Cross-check of Member 1’s assumptions against the ER diagram.
 | 6 Dec 2026 | Yahia Ahmed | Design review — ERD alignment | ChatGPT; GPT-6.2 | Review the existing PayLink repository and ERD before implementing my accounts and wallet module. Adapt your earlier ledger proposal to the agreed schema and layered module structure; do not redesign teammates’ tables. | The AI initially proposed availableDelta and heldDelta columns. After inspecting the ERD it revised the design to signed amount and AVAILABLE/HELD bucket entries, with separate wallet holds. | Fixed: the initial proposal did not match the agreed ERD. Two entries for a hold now follow the team’s design. |
 | 6 Dec 2026 | Yahia Ahmed | Environment and team scope | ChatGPT; GPT-6.2 | Interpret the terminal output showing Java and Maven working but Docker unavailable. Member 4 owns Docker; continue my implementation without modifying deployment files and distinguish unit testing from database integration testing. | The AI initially recommended installing Docker Desktop. After I clarified the team responsibilities, it revised the plan to use local unit tests and coordinate PostgreSQL execution with Member 4. | Fixed: the original environment plan unnecessarily assigned DevOps setup to Member 1. Database testing remained pending. |
 | 8 Dec 2026 | Yahia Ahmed | Build and lint verification | ChatGPT; GPT-6.2 | Review the Maven Checkstyle errors from my terminal. Correct the remaining formatting and import violations without changing business behavior. Give targeted edits and repeat verification until the full build passes. | Initial lint corrections left 12 violations, then 6. Further corrections resolved all 21 original violations; 137 standard tests passed and the build succeeded (`b78e5c9`). | Fixed: the first corrections were incomplete; repeated terminal feedback was necessary to achieve zero violations. |
-| 17 Dec 2026 | Yahia Ahmed | Final report preparation | ChatGPT; GPT-6.2 | Prepare a whole-project report covering both phases and all branches of our GitHub repository. | Produced a draft report covering architecture, patterns, testing, CI/CD and AI usage; branch access and final team evidence were incomplete. | Accepted as draft only: final integrated evidence and other members’ contributions still require verification. |
-| 17 Dec 2026 | Yahia Ahmed | Report revision | ChatGPT; GPT-6.2 | Remove the 17 December date from the report. | Produced a revised no-date PDF. | Accepted as a requested formatting revision; report content remains provisional. |
-| 17 Dec 2026 | Yahia Ahmed | Dead-code review | ChatGPT; GPT-6.2 | can u check in our code is it required , used, duplicate or not | Identified the unused private findCustomer() method in AccountService and its replacement by findCustomerForStatusChange(). | Accepted: local Git search and diff subsequently confirmed no remaining references and removal of only six lines. |
-| 17 Dec 2026 | Yahia Ahmed | Refactoring and regression testing | ChatGPT; GPT-6.2 | we still have time we can test | Recommended a separate cleanup branch, removal of only the unused method, targeted tests, full standard tests and Checkstyle. | Accepted: scope verified by Git diff; no business logic changes intended. |
-| 17 Dec 2026 | Yahia Ahmed | Build troubleshooting | ChatGPT; GPT-6.2 | Interpret the terminal errors showing that mvn is not recognized and help me run the tests. | Replaced global Maven commands with the existing Windows Maven Wrapper (mvnw.cmd). | Fixed: original commands could not execute; wrapper ran 29 targeted tests and 175 standard tests successfully, with zero Checkstyle violations. |
-| 17 Dec 2026 | Yahia Ahmed | Pull request and CI verification | ChatGPT; GPT-6.2 | Review my test results, Git diff, push output and PR screenshot before merging. | Confirmed local test success, one-file cleanup commit 280179b, PR #8 targeting develop, two successful CI checks and no merge conflicts. | Accepted: cleanup later appeared in develop; teammate approval and exact CI integration-test scope were not established by the screenshot. |
-| 17 Dec 2026 | Yahia Ahmed | Cross-module regression testing | ChatGPT; GPT-6.2 | Review the latest develop pull and Maven results after integrating Member 2 and my cleanup. | Recommended retesting the combined branch; terminal output confirmed 294 standard tests passed, zero failures, errors or skips, and zero Checkstyle violations. | Accepted: intermediate integration verification succeeded; separate PostgreSQL integration tests and final four-member coverage remain unverified. |
 
 ## Evidence of corrections and improved prompting
 
@@ -302,7 +295,6 @@ The following corrections are documented in the supplied conversation and commit
 | Suspension | Temporary and permanent blocking shared status logic | Separate suspendedUntil and permanent block status | `53b8c78` |
 | Platform wallet | FINANCE role alone accepted | Dedicated platform marker, lookup and migration | `5a54bdf` |
 | Concurrency | Account status could be read from an existing JPA entity | Refresh account after locking and coordinate status changes | `96e0d38` |
-| Dead code | Unused private findCustomer() remained after concurrency refactoring | Removed six lines; retained findCustomerForStatusChange() | `280179b`, PR #8; 175 standard tests passed |
 
 ## Original interaction evidence (selected excerpts)
 
@@ -320,10 +312,20 @@ The following corrections are documented in the supplied conversation and commit
 - PostgreSQL integration tests, rollback and concurrency tests.
 - Integration corrections and handover documentation.
 
-**Log totals:** 22 selected entries: 11 accepted (including draft-only acceptance), 9 explicitly fixed, 2 accepted with later fixes or improvements, and 0 rejected. Grouping the two qualified entries as fixed, as in the draft report, gives 11 accepted and 11 fixed. These counts do not represent every interaction.
+**Log totals:** 15 entries, including 8 fixed or revised suggestions. These counts describe the selected entries, not every interaction in the original conversation.
 
 **Verification at handover:** 175 standard tests passed (up from 137), zero Checkstyle violations, both GitHub checks passed, six correction/documentation commits pushed, PR #4 opened. Reviewer approval and merge were pending at the recorded time. PostgreSQL integration tests and cross-module verification remained outstanding.
 
-**Follow-up verification (17 December):** Cleanup commit `280179b` (PR #8) removed six lines from AccountService.java. Local verification: 29 targeted tests, 175 standard tests, zero Checkstyle violations; both GitHub CI checks passed. After pulling develop at `58ce398`, including Member 2’s work, 294 standard tests passed with zero failures, errors or skips and zero Checkstyle violations. These are intermediate results, not final four-member integration or coverage evidence.
+**Before submission:** Preserve the evidence note, confirm the dates and merge this section into the team’s `/docs/prompt-log.md` without replacing Phase 1 or other members’ contributions.
 
-**Before submission:** Preserve other members’ entries and reconcile the final report’s AI statistics with the complete team log. The no-date report remains a draft.
+# 6. Phase 2 logs of Members 2, 3 and 4
+
+The Phase 2 logs of the other members are kept in their own folders, in the same table format
+(Date, Author, Stage, Tool and model, Prompt, Summary of answer, Verdict and why), each with
+an "AI suggestions fixed or changed" table and "evidence of improved prompting":
+
+| Member | Phase 2 responsibility | Log |
+| --- | --- | --- |
+| Sandra Fahmy (Member 2) | Payments, fees, fraud checks and settings | `docs/member2_Docs/prompt-log-phase2-member2.md` |
+| Menna Ehab (Member 3) | Biller catalog, biller integrations and mock billers | `docs/member3_Docs/prompt-log-phase2-member3.md` |
+| Youssef Ghonim (Member 4) | Notifications, reconciliation, RabbitMQ, CI/CD, OpenAPI, integration testing | `docs/member4_Docs/prompt-log-phase2-member4.md` |

@@ -1,0 +1,18 @@
+# The 8 hard cases (brief 2.7) and their automated tests
+
+Status: all tests below passed in CI run #79 (`feature/notifications-devops`, commit `53e1302`,
+13 Dec 2026): unit tests and the PostgreSQL integration tests (`*IT`).
+
+| # | Situation | Required outcome | Test class | Test method(s) | Owner |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Same payment sent twice (slow network) | One payment, one charge; second request gets the first result | `payments.application.PaymentServiceTest`; `payments.integration.PaymentFlowIT` | `shouldReturnFirstResultWhenSameRequestArrivesTwice`; `shouldChargeOnceForTheSameRequestSentTwice` | Member 2 |
+| 2 | ElectroCo answers after 12 s | Unknown, customer told "being processed", money stays held | `payments.application.PaymentServiceTest`; `billers.integration.electroco.ElectroCoAdapterTest`; `notifications.domain.MessageTemplatesTest` | `shouldBecomeUnknownAndKeepMoneyHeldOnTimeout`; `shouldTurnLateAnswerIntoTimeout`; `hardCase2_unknownMessageSaysItIsBeingProcessed` | Members 2, 3, 4 |
+| 3 | AquaCo refuses with an error code | Failed, hold released, SMS with a clear reason | `payments.application.PaymentServiceTest`; `billers.integration.aquaco.AquaCoAdapterTest`; `notifications.application.NotificationServiceTest`; `notifications.domain.MessageTemplatesTest`; `payments.integration.PaymentFlowIT` | `shouldFailReleaseHoldAndNotifyWhenBillerRefuses`; `shouldTurnAquaCoErrorCodeIntoRefused`; `hardCase3_failedPaymentSmsHasTheReason`; `hardCase3_failedMessageGivesTheBillersReason`; `shouldGiveMoneyBackWhenBillerRefuses` | Members 2, 3, 4 |
+| 4 | Two payments at the same moment, money for one | One succeeds, the other Rejected, balance never negative | `payments.integration.PaymentFlowIT`; `accounts.integration.WalletConcurrencyIT` | `shouldLetOnlyOneOfTwoSimultaneousPaymentsThrough`; (all tests of the class) | Members 1, 2 |
+| 5 | SMS provider down when a payment completes | Payment still completes; SMS retried, then undelivered | `notifications.application.NotificationServiceTest`; `notifications.infrastructure.PaymentEventNotifierTest`; `notifications.domain.NotificationTest` | `hardCase5_smsProviderDownDoesNotThrowAndPushStillGoes`, `hardCase5_smsIsRetriedThreeTimesThenMarkedUndelivered`; `hardCase5_aBrokenPublisherNeverReachesThePayment`; `firstTryPlusThreeRetriesFailingMakesItUndelivered` | Member 4 |
+| 6 | TopUpNet calls back twice with "success" | Completes once; second callback ignored and logged | `billers.application.TopUpNetCallbackServiceTest`; `payments.domain.PaymentLifecycleTest` | `shouldIgnoreButLogSecondCallbackOfSamePayment`; `shouldKeepCompletedPaymentCompletedOnDuplicateConfirmation` | Members 2, 3 |
+| 7 | Settlement file lists a payment PayLink has as Failed | Difference flagged for support review | `reconciliation.domain.ReconciliationRulesTest`; `reconciliation.application.ReconciliationServiceTest`; `reconciliation.integration.ReconciliationPersistenceIT` | `hardCase7_billerSaysPaidButPaylinkHasFailed_isFlaggedAndNotChanged`; `hardCase7_failedPaymentListedAsPaidIsFlaggedAndThePaymentIsNotTouched`; `hardCase7_failedPaymentListedAsPaidIsFlaggedInTheReportAndStaysFailed` | Member 4 |
+| 8 | A new biller must be added | Only a new integration and configuration; other modules unchanged | `billers.application.CatalogAdminServiceTest`; `billers.integration.BillerAdapterFactoryTest`; `billers.integration.BillerCatalogPersistenceIT` | `shouldAddNewBillerAndAuditIt`; `shouldGiveAdapterOfTheBiller`; `shouldSaveNewBillerWithServicesAndFields` | Member 3 |
+
+Package prefix for every class: `com.paylink.`. Run one case, for example:
+`.\mvnw.cmd clean test "-Dtest=NotificationServiceTest"`.

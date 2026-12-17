@@ -257,6 +257,9 @@ class PaymentFlowIT {
                     + "(SELECT id FROM wallets WHERE user_id = ?)", userId);
             jdbcTemplate.update("DELETE FROM payment_events WHERE payment_id IN "
                     + "(SELECT id FROM payments WHERE customer_id = ?)", userId);
+            // Member 4: payments now create SMS / push rows (V30), so delete them before the payments
+            jdbcTemplate.update("DELETE FROM notifications WHERE payment_id IN "
+                    + "(SELECT id FROM payments WHERE customer_id = ?)", userId);
             jdbcTemplate.update("DELETE FROM payments WHERE customer_id = ?", userId);
             jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM audit_logs WHERE actor_id = ? "
